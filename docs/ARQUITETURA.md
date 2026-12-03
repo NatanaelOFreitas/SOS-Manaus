@@ -1,6 +1,7 @@
 # SOS Manaus: Documento de Arquitetura
 
-> Escopo atual: caso de uso **Fazer login** (RFA_02), implementado de ponta a ponta na API e no app Android.
+> Casos de uso da API nesta etapa: **UC01 Login**, **UC04 Cadastrar cidadão** e **UC02 Cadastrar gestor**. O UC02 exige administrador, conforme o diagrama. O seed provisiona a primeira conta administrativa.
+> A seção de perfis do documento de requisitos descreve cidadão e gestor; os diagramas também modelam administrador como ator. A API inclui esse perfil para aplicar a autorização exigida em UC02.
 > O painel da prefeitura existe como container, mas ainda é um esqueleto.
 
 **Sumário**
@@ -8,7 +9,7 @@
 1. [Visão geral em camadas](#1-visão-geral-em-camadas)
 2. [Containers e redes (Docker Compose)](#2-containers-e-redes-docker-compose)
 3. [O padrão Fronteira → Controle → Entidade](#3-o-padrão-fronteira--controle--entidade)
-4. [BCE na API (NestJS)](#4-bce-na-api-nestjs)
+4. [BCE na API (Express)](#4-bce-na-api-express)
 5. [BCE no app Android (Kotlin + Jetpack Compose)](#5-bce-no-app-android-kotlin--jetpack-compose)
 6. [O caso de uso "Fazer login" atravessando as camadas](#6-o-caso-de-uso-fazer-login-atravessando-as-camadas)
 7. [Testes por camada](#7-testes-por-camada)
@@ -26,7 +27,7 @@ O sistema segue uma **arquitetura cliente-servidor em camadas**. Cada camada só
 |---|---|---|---|
 | **Apresentação (mobile)** | App do cidadão | Kotlin + Jetpack Compose | Interface do cidadão: login, registrar e acompanhar ocorrências |
 | **Apresentação (front)** | Painel da prefeitura | React + Vite (TypeScript) | Interface do gestor público: gerenciar ocorrências |
-| **Aplicação** | API REST | Node.js + NestJS (TypeScript) + JWT | Regras de negócio, autenticação, autorização e acesso aos dados |
+| **Aplicação** | API REST | Node.js + Express (TypeScript) + JWT | Regras de negócio, autenticação, autorização e acesso aos dados |
 | **Dados** | Banco de dados | PostgreSQL + PostGIS | Persistência, incluindo dados geoespaciais das ocorrências |
 
 ```mermaid
@@ -36,7 +37,7 @@ flowchart TB
         F["🖥️ Painel da prefeitura<br/>React + Vite"]
     end
     subgraph Aplicacao["Camada de aplicação"]
-        A["⚙️ API REST<br/>NestJS + JWT"]
+        A["⚙️ API REST<br/>Express + JWT"]
     end
     subgraph Dados["Camada de dados"]
         D[("🗄️ PostgreSQL + PostGIS")]
@@ -89,7 +90,7 @@ flowchart LR
 **Decisões importantes do compose** (justificadas no ADR-09 da avaliação):
 
 - **Redes separadas:** só a `api` participa da `rede_dados`. Mesmo que o container do front ou do mobile fosse comprometido, ele não teria rota até o banco.
-- **Banco sem porta exposta:** para inspecionar o banco em desenvolvimento, use `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d`.
+- **Banco sem porta exposta:** para inspecionar o banco dentro do container, use `docker compose exec db psql -U sos -d sos_manaus`.
 - **Ordem de subida com healthchecks:** `db` saudável → `api` saudável → `front` e `mobile`.
 - **Segredos fora do código:** `JWT_SECRET` vem do `.env`, e o compose recusa subir sem ele.
 - **Container mobile:** um app Android não "roda" dentro de um container, ele roda no celular ou no emulador. Por isso o container da camada mobile é o **ambiente de build e distribuição**. Ele compila o APK num ambiente reprodutível (JDK 17, Android SDK 36, Gradle 8.14), roda os testes e serve o APK em `http://localhost:8081`.
@@ -103,7 +104,7 @@ O padrão **BCE** (*Boundary–Control–Entity*) foi proposto por Ivar Jacobson
 | Estereótipo | Símbolo UML | Pergunta que responde | No SOS Manaus |
 |---|---|---|---|
 | **Fronteira** (*boundary*) | ⊢○ | *Como o sistema conversa com o mundo de fora?* | Telas Compose, controllers HTTP, DTOs, cliente da API, armazenamento local |
-| **Controle** (*control*) | ○ com seta | *Qual é o fluxo do caso de uso?* | `AutenticarUsuarioControle`, `SessaoControle`, `LoginControle` |
+| **Controle** (*control*) | ○ com seta | *Qual é o fluxo do caso de uso?* | `AutenticacaoControle`, `SessaoControle`, `LoginControle` |
 | **Entidade** (*entity*) | ○ sublinhado | *Quais dados e regras de negócio existem?* | `Usuario`, `Credenciais`, `Perfil`, `Canal`, `EstadoSessao` |
 
 ### 3.1 Regras de comunicação (regras de robustez)
@@ -122,7 +123,7 @@ Em resumo:
 3. O **controle** coordena o caso de uso: busca entidades, chama as regras delas e decide o próximo passo.
 4. A **entidade** não depende de nada: nem de framework, nem de banco, nem de HTTP.
 
-> **Nota (decisão consciente):** a fronteira pode *receber e exibir* dados que vêm do controle, mesmo quando o tipo está declarado na camada de entidade (por exemplo, a tela inicial recebe um `Usuario` para mostrar o nome, e o `LoginDto` usa o enum `Canal` para validar o formato). O que a fronteira **não pode** é chamar regras de negócio, criar ou persistir entidades. Isso evita duplicar classes "espelho" só para atravessar a camada. O ADR-02 discute esse trade-off.
+> **Nota (decisão consciente):** a fronteira pode *receber e exibir* dados que vêm do controle, mesmo quando o tipo está declarado na camada de entidade (por exemplo, a tela inicial recebe um `Usuario` para mostrar o nome, e a rota de login usa o enum `Canal` para validar o formato). O que a fronteira **não pode** é chamar regras de negócio, criar ou persistir entidades. Isso evita duplicar classes "espelho" só para atravessar a camada. O ADR-02 discute esse trade-off.
 
 ### 3.2 Complemento: portas e infraestrutura
 
@@ -130,7 +131,7 @@ O BCE clássico não diz onde ficam o banco, o bcrypt ou o JWT. Se o controle us
 
 - O **controle** declara uma **porta** (interface/classe abstrata) com o que precisa: `UsuarioRepositorio`, `CifradorSenha`, `EmissorToken` (API); `AutenticacaoGateway`, `ArmazenamentoSessao` (app).
 - Uma classe de **infraestrutura** (na API) ou de **fronteira com sistema externo** (no app) implementa a porta: `PrismaUsuarioRepositorio`, `BcryptCifradorSenha`, `AutenticacaoApiGateway`...
-- A ligação entre a porta e a implementação acontece **num único lugar**: `autenticacao.module.ts` na API e `AppContainer` no app.
+- A API liga os componentes com chamadas de construtor em `main.ts` e `configurar-app.ts`. No Android, a ligação acontece no `AppContainer`.
 
 ```mermaid
 flowchart LR
@@ -146,31 +147,25 @@ flowchart LR
 
 ---
 
-## 4. BCE na API (NestJS)
+## 4. BCE na API (Express)
 
 ### 4.1 Estrutura de pastas
 
 ```
 backend/src/
-├── main.ts                         ponto de entrada
-├── configurar-app.ts               configuração da fronteira HTTP (pipes, filtros, CORS)
-├── app.module.ts                   junta os módulos
+├── main.ts                         abre a conexão com o banco e inicia o servidor
+├── configurar-app.ts               monta a aplicação Express e suas rotas
 ├── compartilhado/
 │   ├── entidade/erro-dominio.ts            ENTIDADE: classe-base dos erros de regra de negócio
-│   ├── fronteira/erro-dominio.filter.ts    FRONTEIRA: converte erro de domínio em resposta HTTP
-│   └── infraestrutura/prisma/              INFRA: conexão com o PostgreSQL
+│   ├── fronteira/erro-http.ts             converte erros em respostas HTTP
+│   └── fronteira/limitar-requisicoes.ts    limita requisições por IP
 └── modulos/
     ├── saude/fronteira/saude.controller.ts FRONTEIRA técnica: GET /health (healthcheck do Docker)
     └── autenticacao/
-        ├── autenticacao.module.ts          liga cada porta à sua implementação
         ├── fronteira/
-        │   ├── autenticacao.controller.ts  POST /auth/login, GET /auth/me
-        │   ├── dto/login.dto.ts            formato e validação da requisição
-        │   ├── jwt.strategy.ts             lê e verifica o token que chega
-        │   └── jwt-auth.guard.ts           barra rotas sem token
+        │   └── autenticacao.controller.ts  rotas UC01, UC02 e UC04, validação e leitura do JWT
         ├── controle/
-        │   ├── autenticar-usuario.controle.ts     caso de uso "Fazer login"
-        │   ├── obter-usuario-logado.controle.ts   caso de uso "Obter usuário logado"
+        │   ├── autenticacao.controle.ts            casos de uso UC01, UC02 e UC04
         │   └── portas/cifrador-senha.ts, emissor-token.ts
         ├── entidade/
         │   ├── usuario.ts                  entidade Usuario e suas regras
@@ -184,31 +179,28 @@ backend/src/
         └── testes/usuario-repositorio-em-memoria.ts
 ```
 
-### 4.2 Classe por classe
+### 4.2 Componentes
 
-| Classe | Camada | Responsabilidade | Não pode... |
+| Componente | Camada | Responsabilidade | Não pode... |
 |---|---|---|---|
-| `AutenticacaoController` | Fronteira | Receber `POST /auth/login` e `GET /auth/me` e chamar o controle | ...conferir senha, consultar banco ou decidir quem pode entrar |
-| `LoginDto` | Fronteira | Validar o **formato** (e-mail válido, senha ≥ 6, canal conhecido) e responder 400 | ...validar regra de negócio |
-| `JwtStrategy` / `JwtAuthGuard` | Fronteira | Extrair e verificar o token do cabeçalho `Authorization` e pedir o usuário ao controle | ...acessar o repositório diretamente |
-| `ErroDominioFilter` | Fronteira | Traduzir `CREDENCIAIS_INVALIDAS → 401`, `CANAL_NAO_PERMITIDO → 403`... | ...decidir *quando* o erro acontece |
-| `AutenticarUsuarioControle` | Controle | Normalizar o e-mail, buscar o usuário, comparar a senha, aplicar `garantirAcessoAo(canal)` e emitir o token | ...saber de HTTP, Prisma, bcrypt ou JWT |
-| `ObterUsuarioLogadoControle` | Controle | Confirmar a cada requisição que o dono do token existe e está ativo | ...saber de HTTP |
+| `rotasAutenticacao` | Fronteira | Receber UC01 (`POST /auth/login`, `GET /auth/me`), UC02 (`POST /auth/gestores`) e UC04 (`POST /auth/cidadaos`) e encaminhar os dados validados ao controle | ...conferir senha, consultar banco ou decidir quem pode entrar |
+| `tratarErroHttp` | Fronteira | Traduzir `CREDENCIAIS_INVALIDAS → 401`, `CANAL_NAO_PERMITIDO → 403`... | ...decidir *quando* o erro acontece |
+| `AutenticacaoControle` | Controle | Coordenar UC01, UC02 e UC04: login, sessão ativa, autorização de perfil e cadastro com hash | ...saber de HTTP ou Prisma |
 | `CifradorSenha`, `EmissorToken` | Controle (portas) | Dizer *o que* o controle precisa | ...conter implementação |
 | `Usuario` | Entidade | Dados do usuário e as regras: ativo? perfil permitido no canal? visão pública sem hash | ...depender de qualquer biblioteca |
-| `Perfil`, `Canal`, `PERFIS_PERMITIDOS_POR_CANAL` | Entidade | Regra de negócio: cidadão → app, gestor → painel | — |
-| `UsuarioRepositorio` | Entidade (porta) | Contrato: buscar usuário por e-mail ou id | ...citar Prisma |
-| `PrismaUsuarioRepositorio` | Infraestrutura | Converter linha do banco ↔ entidade `Usuario` | ...conter regra de negócio |
+| `Perfil`, `Canal`, `PERFIS_PERMITIDOS_POR_CANAL` | Entidade | Regra de negócio: cidadão → app; gestor e administrador → painel | — |
+| `UsuarioRepositorio` | Entidade (porta) | Contrato: buscar e gravar contas | ...citar Prisma |
+| `PrismaUsuarioRepositorio` | Infraestrutura | Em UC01/02/04, buscar e gravar usuário no PostgreSQL, convertendo linha ↔ entidade `Usuario` | ...conter regra de negócio |
 | `BcryptCifradorSenha`, `JwtEmissorToken` | Infraestrutura | Implementar as portas com as bibliotecas reais | — |
 
 ### 4.3 Erros atravessando as camadas
 
-A entidade lança `CanalNaoPermitidoErro`, o controle não captura e a fronteira (`ErroDominioFilter`) converte em HTTP:
+A entidade lança `CanalNaoPermitidoErro`, o controle não captura e a fronteira (`tratarErroHttp`) converte em HTTP:
 
 ```json
 HTTP 403
 { "statusCode": 403, "codigo": "CANAL_NAO_PERMITIDO",
-  "message": "Esta conta é de gestor. Acesse pelo painel da prefeitura." }
+  "message": "Esta conta não é de cidadão. Acesse pelo painel da prefeitura." }
 ```
 
 O app usa o `codigo` e a `message` sem precisar conhecer a regra.
@@ -281,9 +273,9 @@ flowchart LR
         GW["⊢ AutenticacaoApiGateway"]
         AR["⊢ ArmazenamentoSessaoDataStore"]
     end
-    subgraph API["API NestJS"]
-        CT["⊢ AutenticacaoController"]
-        CA(("⟳ AutenticarUsuarioControle"))
+    subgraph API["API Express"]
+        CT["⊢ rotasAutenticacao"]
+        CA(("⟳ AutenticacaoControle"))
         EU["◯ Usuario"]
         RP["◯ UsuarioRepositorio"]
     end
@@ -313,8 +305,8 @@ sequenceDiagram
     participant GW as AutenticacaoApiGateway<br/>«fronteira»
     end
     box API
-    participant AC as AutenticacaoController<br/>«fronteira»
-    participant AU as AutenticarUsuarioControle<br/>«controle»
+    participant AC as rotasAutenticacao<br/>«fronteira»
+    participant AU as AutenticacaoControle<br/>«controle»
     participant U as Usuario<br/>«entidade»
     participant R as PrismaUsuarioRepositorio<br/>«infra»
     end
@@ -327,7 +319,7 @@ sequenceDiagram
     LC->>SC: entrar(credenciais)
     SC->>GW: autenticar(credenciais.normalizadas())
     GW->>AC: POST /auth/login {email, senha, canal: APP_CIDADAO}
-    AC->>AC: LoginDto valida formato (400 se inválido)
+    AC->>AC: Valida formato (400 se inválido)
     AC->>AU: executar(comando)
     AU->>R: buscarPorEmail(email)
     R->>DB: SELECT ... WHERE email = ?
@@ -349,11 +341,11 @@ sequenceDiagram
 | Situação | Onde é detectada | Resultado para o cidadão |
 |---|---|---|
 | Campo vazio, e-mail malformado, senha < 6 | Entidade `Credenciais` (app) | Erro abaixo do campo, sem chamar a API |
-| Mesmo caso, mas vindo de um cliente que pulou a validação | `LoginDto` (fronteira da API) | HTTP 400 |
-| E-mail inexistente ou senha errada | `AutenticarUsuarioControle` | 401 "E-mail ou senha incorretos." (mesma mensagem nos dois casos) |
-| Conta de gestor no app | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta é de gestor..." |
+| Mesmo caso, mas vindo de um cliente que pulou a validação | Rota Express (fronteira da API) | HTTP 400 |
+| E-mail inexistente ou senha errada | `AutenticacaoControle` | 401 "E-mail ou senha incorretos." (mesma mensagem nos dois casos) |
+| Conta de gestor no app | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta não é de cidadão..." |
 | Conta desativada | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta está desativada." |
-| Mais de 5 tentativas por minuto | `ThrottlerGuard` (fronteira da API) | 429, e o app mostra "Muitas tentativas..." |
+| Mais de 5 tentativas por minuto | `limitarRequisicoes` (fronteira da API) | 429, e o app mostra "Muitas tentativas..." |
 | Sem internet ou API fora do ar | `AutenticacaoApiGateway` (IOException) | "Não foi possível conectar ao servidor..." |
 | Token vencido ao reabrir o app | `SessaoControle.restaurar` | Token apagado e tela de login |
 
@@ -375,15 +367,15 @@ Comandos: `npm test` em `backend/`; `gradlew test` em `android/`. O build do con
 
 ## 8. Como criar um novo caso de uso seguindo o padrão
 
-Exemplo: **UC01 – Registrar ocorrência**.
+Exemplo: **UC08 – Registrar ocorrência**.
 
 **API**: criar `modulos/ocorrencias/` com:
 
 1. `entidade/ocorrencia.ts` com as regras (categoria válida, foto obrigatória, protocolo) e `ocorrencia.repositorio.ts` (porta).
 2. `controle/registrar-ocorrencia.controle.ts`, com novas portas se precisar (por exemplo, `ArmazenadorFotos` para o S3).
-3. `fronteira/ocorrencias.controller.ts` + `dto/registrar-ocorrencia.dto.ts`.
+3. `fronteira/ocorrencias.controller.ts` com a rota Express e a validação da entrada.
 4. `infraestrutura/prisma-ocorrencia.repositorio.ts` (com SQL PostGIS para a localização) e `s3-armazenador-fotos.ts`.
-5. `ocorrencias.module.ts` ligando as portas às implementações.
+5. Registrar a rota e ligar as portas às implementações em `configurar-app.ts`.
 
 **App**: `entidade/Ocorrencia.kt` → `controle/RegistrarOcorrenciaControle.kt` + porta `OcorrenciaGateway` → `fronteira/ui/registrar/RegistrarScreen.kt` + `fronteira/api/OcorrenciaApiGateway.kt` → ligação no `AppContainer`.
 

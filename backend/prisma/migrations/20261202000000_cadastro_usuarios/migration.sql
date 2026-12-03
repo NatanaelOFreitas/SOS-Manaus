@@ -1,0 +1,3 @@
+ALTER TYPE "Perfil" ADD VALUE 'ADMINISTRADOR';
+
+ALTER TABLE "usuarios" ADD COLUMN "telefone" TEXT;

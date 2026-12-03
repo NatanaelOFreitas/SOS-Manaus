@@ -1,7 +1,7 @@
 import { CanalNaoPermitidoErro, CredenciaisInvalidasErro, UsuarioInativoErro } from '../entidade/erros';
 import { Canal, Perfil } from '../entidade/perfil';
 import { UsuarioRepositorioEmMemoria } from '../testes/usuario-repositorio-em-memoria';
-import { AutenticarUsuarioControle } from './autenticar-usuario.controle';
+import { AutenticacaoControle } from './autenticacao.controle';
 import { CifradorSenha } from './portas/cifrador-senha';
 import { DadosToken, EmissorToken } from './portas/emissor-token';
 
@@ -26,17 +26,17 @@ class EmissorFalso extends EmissorToken {
 }
 
 /** Testes do CONTROLE: fluxo do caso de uso com portas substituídas por implementações falsas. */
-describe('AutenticarUsuarioControle', () => {
+describe('AutenticacaoControle', () => {
   let repo: UsuarioRepositorioEmMemoria;
   let cifrador: CifradorFalso;
   let emissor: EmissorFalso;
-  let controle: AutenticarUsuarioControle;
+  let controle: AutenticacaoControle;
 
   beforeEach(() => {
     repo = new UsuarioRepositorioEmMemoria();
     cifrador = new CifradorFalso();
     emissor = new EmissorFalso();
-    controle = new AutenticarUsuarioControle(repo, cifrador, emissor);
+    controle = new AutenticacaoControle(repo, cifrador, emissor);
   });
 
   it('autentica o cidadão no app e devolve token + usuário público', async () => {

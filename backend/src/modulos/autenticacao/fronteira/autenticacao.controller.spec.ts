@@ -1,12 +1,9 @@
-import { INestApplication } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { Test } from '@nestjs/testing';
+import type { Express } from 'express';
 import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { configurarApp } from '../../../configurar-app';
-import { AutenticacaoModule } from '../autenticacao.module';
 import { Perfil } from '../entidade/perfil';
-import { UsuarioRepositorio } from '../entidade/usuario.repositorio';
+import { JwtEmissorToken } from '../infraestrutura/jwt-emissor-token';
 import { UsuarioRepositorioEmMemoria } from '../testes/usuario-repositorio-em-memoria';
 
 /**
@@ -14,36 +11,21 @@ import { UsuarioRepositorioEmMemoria } from '../testes/usuario-repositorio-em-me
  * fronteira → controle → entidade. Só o banco é trocado por memória.
  */
 describe('Fronteira HTTP /auth', () => {
-  let app: INestApplication;
+  let app: Express;
   const repo = new UsuarioRepositorioEmMemoria();
 
-  beforeAll(async () => {
+  beforeAll(() => {
     const senhaHash = bcrypt.hashSync('sos12345', 4);
     repo.adicionar({ id: 'c1', nome: 'Maria Silva', email: 'cidadao@sosmanaus.com', senhaHash });
     repo.adicionar({ id: 'g1', email: 'gestor@sosmanaus.com', senhaHash, perfil: Perfil.GESTOR });
     repo.adicionar({ id: 'i1', email: 'inativo@sosmanaus.com', senhaHash, ativo: false });
-
-    const moduloTeste = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [() => ({ JWT_SECRET: 'segredo-de-teste' })],
-        }),
-        AutenticacaoModule,
-      ],
-    })
-      .overrideProvider(UsuarioRepositorio)
-      .useValue(repo)
-      .compile();
-
-    app = configurarApp(moduloTeste.createNestApplication());
-    await app.init();
   });
 
-  afterAll(() => app.close());
+  beforeEach(() => {
+    app = configurarApp(repo, new JwtEmissorToken('segredo-de-teste'));
+  });
 
-  const login = (corpo: object) => request(app.getHttpServer()).post('/auth/login').send(corpo);
+  const login = (corpo: object) => request(app).post('/auth/login').send(corpo);
 
   it('200: cidadão entra pelo app e recebe token', async () => {
     const res = await login({ email: 'Cidadao@SosManaus.com', senha: 'sos12345', canal: 'APP_CIDADAO' }).expect(200);
@@ -76,10 +58,10 @@ describe('Fronteira HTTP /auth', () => {
   });
 
   it('GET /auth/me: 401 sem token, 200 com token válido', async () => {
-    await request(app.getHttpServer()).get('/auth/me').expect(401);
+    await request(app).get('/auth/me').expect(401);
 
     const { body } = await login({ email: 'cidadao@sosmanaus.com', senha: 'sos12345', canal: 'APP_CIDADAO' });
-    const res = await request(app.getHttpServer())
+    const res = await request(app)
       .get('/auth/me')
       .set('Authorization', `Bearer ${body.accessToken}`)
       .expect(200);

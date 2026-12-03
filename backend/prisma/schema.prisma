@@ -11,12 +11,14 @@ datasource db {
 enum Perfil {
   CIDADAO
   GESTOR
+  ADMINISTRADOR
 }
 
 model Usuario {
   id         String   @id @default(uuid())
   nome       String
   email      String   @unique
+  telefone   String?
   senhaHash  String   @map("senha_hash")
   perfil     Perfil   @default(CIDADAO)
   ativo      Boolean  @default(true)

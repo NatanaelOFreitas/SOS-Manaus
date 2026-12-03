@@ -2,7 +2,7 @@
 
 Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e localização, e para gestores públicos acompanharem e resolverem essas ocorrências.
 
-**Etapa atual:** login do cidadão (RFA_02) de ponta a ponta, com a arquitetura organizada em camadas e no padrão Fronteira → Controle → Entidade.
+**Etapa atual:** UC01 login, UC04 cadastro de cidadão e UC02 cadastro de gestor (restrito a administrador). O backend usa Express, Prisma e PostgreSQL; o login e os cadastros passam por um único controle.
 
 | Documento | Conteúdo |
 |---|---|
@@ -15,7 +15,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 |---|---|---|
 | Mobile (cidadão) | `mobile` | Kotlin + Jetpack Compose, testes JUnit |
 | Front (prefeitura) | `front` | React + Vite (TypeScript), por enquanto só esqueleto |
-| API | `api` | Node.js + NestJS + JWT, Prisma ORM, testes Jest + Supertest |
+| API | `api` | Node.js + Express + JWT, Prisma ORM, testes Jest + Supertest |
 | Banco | `db` | PostgreSQL + PostGIS |
 
 ## Rodar tudo com Docker Compose
@@ -23,7 +23,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 Pré-requisito: Docker Desktop.
 
 ```powershell
-copy .env.example .env      # depois edite JWT_SECRET e, se for usar celular físico, SOS_API_URL
+copy .env.example .env      # depois configure JWT_SECRET, ADMIN_PASSWORD e, se usar celular físico, SOS_API_URL
 docker compose up -d --build
 docker compose ps           # os 4 serviços devem ficar "healthy"/"running"
 ```
@@ -42,11 +42,14 @@ docker compose ps           # os 4 serviços devem ficar "healthy"/"running"
 ## Desenvolvimento sem Docker
 
 **API**
+
+Use Node.js 22.9 ou superior e uma instância PostgreSQL com PostGIS. Configure `DATABASE_URL`, `JWT_SECRET`, `ADMIN_EMAIL` e `ADMIN_PASSWORD` em `backend/.env`.
+
 ```powershell
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d db   # banco com a porta 5432 aberta
 cd backend
 copy .env.example .env
-npm install
+npm ci
+npm run prisma:generate
 npx prisma migrate deploy
 npx prisma db seed
 npm run start:dev
@@ -62,11 +65,15 @@ npm test                    # testes de entidade, controle e fronteira (Supertes
 | Cidadão | cidadao@sosmanaus.com | sos12345 | ✅ entra | ❌ 403 |
 | Gestor | gestor@sosmanaus.com | sos12345 | ❌ 403 | ✅ entra |
 
+O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores.
+
 ## API
 
 | Método | Rota | Corpo / cabeçalho | Respostas |
 |---|---|---|---|
 | POST | `/auth/login` | `{ "email", "senha", "canal": "APP_CIDADAO" \| "PAINEL_PREFEITURA" }` | 200 token + usuário · 400 formato · 401 credenciais · 403 canal/conta inativa · 429 tentativas |
+| POST | `/auth/cidadaos` | `{ "nome", "email", "senha", "telefone?" }` | 201 usuário público · 400 formato · 409 e-mail cadastrado |
+| POST | `/auth/gestores` | Mesmo corpo + `Authorization: Bearer <token>` de administrador | 201 usuário público · 401 sem sessão · 403 sem perfil administrador · 409 e-mail cadastrado |
 | GET | `/auth/me` | `Authorization: Bearer <token>` | 200 usuário · 401 sessão inválida |
 | GET | `/health` | — | 200 |
 

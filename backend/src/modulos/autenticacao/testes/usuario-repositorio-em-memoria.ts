@@ -1,6 +1,6 @@
 import { Perfil } from '../entidade/perfil';
 import { DadosUsuario, Usuario } from '../entidade/usuario';
-import { UsuarioRepositorio } from '../entidade/usuario.repositorio';
+import { NovoUsuario, UsuarioRepositorio } from '../entidade/usuario.repositorio';
 
 /**
  * Implementação do repositório em memória, usada nos testes.
@@ -29,5 +29,10 @@ export class UsuarioRepositorioEmMemoria extends UsuarioRepositorio {
 
   async buscarPorId(id: string): Promise<Usuario | null> {
     return this.usuarios.get(id) ?? null;
+  }
+
+  /** UC02/UC04: cria usuário em memória para fluxos de cadastro isolados do PostgreSQL. */
+  async criar(dados: NovoUsuario): Promise<Usuario> {
+    return this.adicionar({ ...dados, email: dados.email.trim().toLowerCase() });
   }
 }

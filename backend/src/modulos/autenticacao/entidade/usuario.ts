@@ -5,6 +5,7 @@ export interface DadosUsuario {
   id: string;
   nome: string;
   email: string;
+  telefone?: string | null;
   senhaHash: string;
   perfil: Perfil;
   ativo: boolean;
@@ -16,6 +17,7 @@ export interface UsuarioPublico {
   id: string;
   nome: string;
   email: string;
+  telefone?: string | null;
   perfil: Perfil;
 }
 
@@ -23,7 +25,7 @@ export interface UsuarioPublico {
  * ENTIDADE Usuario.
  *
  * Guarda os dados e as regras de negócio do usuário. Não conhece banco,
- * HTTP, NestJS, bcrypt nem JWT.
+ * HTTP, Express, bcrypt nem JWT.
  */
 export class Usuario {
   constructor(private readonly dados: DadosUsuario) {}
@@ -49,7 +51,7 @@ export class Usuario {
   }
 
   /**
-   * Regra RFA_02 + RNF03: o usuário só entra se estiver ativo e se o seu
+   * UC01 + RNF03: o usuário só entra se estiver ativo e se o seu
    * perfil for permitido no canal usado (cidadão no app, gestor no painel).
    */
   garantirAcessoAo(canal: Canal): void {
@@ -66,8 +68,9 @@ export class Usuario {
     return this.dados.ativo;
   }
 
+  /** UC01/UC02/UC04: expõe os dados da conta sem o hash da senha. */
   paraPublico(): UsuarioPublico {
-    const { id, nome, email, perfil } = this.dados;
-    return { id, nome, email, perfil };
+    const { id, nome, email, telefone, perfil } = this.dados;
+    return { id, nome, email, ...(telefone ? { telefone } : {}), perfil };
   }
 }

@@ -21,7 +21,7 @@ export class CanalNaoPermitidoErro extends ErroDominio {
   constructor(canal: Canal) {
     super(
       canal === Canal.APP_CIDADAO
-        ? 'Esta conta é de gestor. Acesse pelo painel da prefeitura.'
+        ? 'Esta conta não é de cidadão. Acesse pelo painel da prefeitura.'
         : 'Esta conta não tem acesso ao painel da prefeitura.',
     );
   }
@@ -31,5 +31,21 @@ export class SessaoInvalidaErro extends ErroDominio {
   readonly codigo = 'SESSAO_INVALIDA';
   constructor() {
     super('Sessão inválida. Entre novamente.');
+  }
+}
+
+/** UC02 e UC04: login/e-mail já usado por outra conta. */
+export class EmailJaCadastradoErro extends ErroDominio {
+  readonly codigo = 'EMAIL_JA_CADASTRADO';
+  constructor() {
+    super('Este e-mail já está cadastrado.');
+  }
+}
+
+/** UC02: apenas administrador pode cadastrar gestor. */
+export class ApenasAdministradorErro extends ErroDominio {
+  readonly codigo = 'APENAS_ADMINISTRADOR';
+  constructor() {
+    super('Apenas um administrador pode cadastrar gestores.');
   }
 }

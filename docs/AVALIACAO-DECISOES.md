@@ -63,7 +63,7 @@ A avaliação combina três técnicas reconhecidas na literatura de arquitetura 
 
 | Restrição | Tipo | Efeito |
 |---|---|---|
-| Stack definida pela equipe (Kotlin/Compose, React/Vite, NestJS, PostgreSQL/PostGIS, Prisma, JWT, Docker) | Tecnológica | As decisões avaliam e justificam a stack; não partem do zero |
+| Stack definida pela equipe (Kotlin/Compose, React/Vite, Express, PostgreSQL/PostGIS, Prisma, JWT, Docker) | Tecnológica | As decisões avaliam e justificam a stack; não partem do zero |
 | Projeto acadêmico com prazo de semestre e custo zero | Prazo/orçamento | Penaliza soluções com alta complexidade operacional |
 | RES01: a prefeitura pode não integrar todos os setores | Legal/organizacional | Setores e encaminhamento devem ser **dados configuráveis**, não código fixo |
 | LGPD: dados pessoais de cidadãos | Legal | Dados sob controle da própria infraestrutura e acesso restrito por perfil |
@@ -175,21 +175,21 @@ Cada ADR segue: **Contexto → Alternativas → Decisão → Justificativa → C
 - **Consequências:** (+) desempenho e acesso nativo; (+) `ViewModel` e `StateFlow` encaixam naturalmente no papel de **controle**. (−) Duas linguagens no projeto (Kotlin + TypeScript): DTOs são declarados nos dois lados; (−) iOS fica fora de escopo.
 - **Riscos e mitigação:** Divergência entre DTOs do app e da API. Mitigar com testes de contrato ou com a geração de cliente a partir de uma especificação OpenAPI da API (dívida D3).
 
-### ADR-04: API em Node.js + NestJS (TypeScript)
+### ADR-04: API em Node.js + Express (TypeScript)
 
 - **Status:** Aceita
 - **Contexto:** É preciso uma API REST com autenticação, validação, injeção de dependência e testes, que a equipe consiga manter.
 
 | Alternativa | Prós | Contras |
 |---|---|---|
-| **A. NestJS** | Módulos, injeção de dependência nativa (essencial para as portas), validação por decorators, Passport/JWT, testes com Jest | Curva maior que Express; uso intenso de decorators |
-| B. Express puro | Mínimo e flexível | Sem estrutura nem DI: a arquitetura dependeria de disciplina manual |
+| A. NestJS | Módulos e injeção de dependência integrados | Mais configuração e convenções de framework |
+| **B. Express** | Rotas e middlewares com pouca configuração | A equipe organiza as camadas e liga as dependências |
 | C. Spring Boot (Java/Kotlin) | Robusto; mesma linguagem do app se for Kotlin | Mais pesado; menor familiaridade estimada da equipe |
 | D. Django REST | Produtivo, admin pronto | Python seria a 3ª linguagem; ORM próprio concorre com Prisma |
 
-- **Decisão:** A.
-- **Justificativa:** Maior nota na matriz 5.4. O fator decisivo é a **injeção de dependência nativa**: o `autenticacao.module.ts` liga cada porta à sua implementação de forma declarativa, e os testes trocam o repositório com `overrideProvider`.
-- **Consequências:** (+) a estrutura modular do Nest casa com "um módulo por caso de uso/domínio"; (+) a API e o painel usam a mesma linguagem. (−) Os decorators do Nest aparecem nas classes de controle (`@Injectable`). É um acoplamento leve e aceito, e os testes de controle instanciam as classes com `new`, sem o Nest.
+- **Decisão:** B. A API usa Express como único framework HTTP.
+- **Justificativa:** Para login e cadastro, as rotas do Express e a ligação das dependências por construtor atendem ao projeto com menos configuração. A matriz original da seção 5.4 atribuía mais peso à estrutura oferecida pelo framework. A equipe passou a priorizar a simplicidade da implementação.
+- **Consequências:** As pastas de fronteira, controle e entidade mantêm as responsabilidades dos diagramas. As dependências são ligadas em `main.ts` e `configurar-app.ts`.
 
 ### ADR-05: PostgreSQL + PostGIS
 
@@ -228,7 +228,7 @@ Cada ADR segue: **Contexto → Alternativas → Decisão → Justificativa → C
 
 | Alternativa | Prós | Contras |
 |---|---|---|
-| **A. JWT próprio (HS256, 7 dias) + `ObterUsuarioLogadoControle` checando "ativo" a cada requisição** | Simples; stateless (permite réplicas da API); funciona igual em mobile e web | Revogação imediata depende da checagem no banco; sem refresh token |
+| **A. JWT próprio (HS256, 7 dias) + `AutenticacaoControle.obterUsuarioLogado` checando "ativo" a cada requisição** | Simples; stateless (permite réplicas da API); funciona igual em mobile e web | Revogação imediata depende da checagem no banco; sem refresh token |
 | B. Sessão no servidor (cookie) | Revogação trivial | Cookies são desconfortáveis no app nativo; estado no servidor dificulta réplicas |
 | C. Keycloak / OAuth2 + OIDC | Padrão de mercado; MFA, recuperação de senha e SSO prontos; futura integração com gov.br | Mais um container pesado; curva de aprendizado alta; configuração complexa para o prazo |
 | D. Firebase Authentication | Rápido; recuperação de senha pronta | Dados de identidade fora da infraestrutura própria (LGPD); dependência de fornecedor; contradiz o ADR-01 |
@@ -237,7 +237,7 @@ Cada ADR segue: **Contexto → Alternativas → Decisão → Justificativa → C
 - **Justificativa (e o que a matriz mostrou):** Na matriz 5.3, **Keycloak (4,40) e Firebase (4,05) pontuaram acima do JWT próprio (3,90)**. Mesmo assim, a equipe escolheu o JWT porque:
   1. O critério "simplicidade" teve peso 20%, mas, num projeto de um semestre, a complexidade do Keycloak é quase **eliminatória**: configurar realm, clients e temas consome um tempo que faria falta nas ocorrências, que são o núcleo do produto.
   2. Firebase contraria o ADR-01 (dados sob controle próprio) e o LGPD.
-  3. O ponto fraco do JWT (revogação) foi **mitigado no desenho**: o `JwtStrategy` chama `ObterUsuarioLogadoControle` em toda requisição, então desativar a conta derruba a sessão imediatamente (cenário S3), pagando o custo de uma consulta por requisição.
+  3. O ponto fraco do JWT (revogação) foi **mitigado no desenho**: a fronteira chama `AutenticacaoControle.obterUsuarioLogado` em toda requisição, então desativar a conta derruba a sessão imediatamente (cenário S3), pagando o custo de uma consulta por requisição.
   4. A autenticação está atrás de portas (`EmissorToken`, `CifradorSenha`). Migrar para OIDC no futuro troca a fronteira e a infraestrutura, sem reescrever as regras.
 - **Consequências:** (+) API stateless; (+) mesmo fluxo para app e painel. (−) Token de 7 dias guardado no aparelho; (−) a consulta ao banco por requisição reduz parte do ganho do "stateless" (ponto de sensibilidade PS2).
 - **Riscos e mitigação:** Vazamento do `JWT_SECRET` permitiria forjar tokens. Mitigação: o segredo só existe no `.env`, e o compose recusa subir sem ele. Evolução: refresh token com expiração curta do access token (dívida D2) e avaliação de Keycloak/gov.br na fase pós-MVP.
@@ -346,8 +346,8 @@ Notas de 1 (péssimo) a 5 (excelente). **Total = Σ (peso × nota)**. Os pesos f
 | Cenário | Decisões envolvidas | Como a arquitetura responde | Situação |
 |---|---|---|---|
 | **S1** Gestor no app | ADR-08, ADR-02 | `Usuario.garantirAcessoAo(APP_CIDADAO)` lança `CanalNaoPermitidoErro`, e o filtro responde 403 | ✅ Implementado e testado (entidade, controle e HTTP) |
-| **S2** Força bruta | ADR-04 | `@Throttle` de 5/min no login + limite global de 60/min | ✅ Implementado (teste de carga pendente) |
-| **S3** Conta desativada com token válido | ADR-07 | `JwtStrategy → ObterUsuarioLogadoControle → podeManterSessao()` | ✅ Implementado e testado no controle |
+| **S2** Força bruta | ADR-04 | Middleware Express com 5 requisições por minuto no login e 60 no restante da API, por IP | ✅ Implementado (teste de carga pendente) |
+| **S3** Conta desativada com token válido | ADR-07 | `rotasAutenticacao → obterUsuarioLogado → podeManterSessao()` | ✅ Implementado e testado no controle |
 | **S4** Cliente comprometido | ADR-09 | `db` só na `rede_dados`, sem porta publicada | ✅ Configurado e validado com `docker compose config` |
 | **M1** Novo caso de uso | ADR-02 | Novo módulo com as mesmas 3 pastas; nada em `autenticacao/` muda | ✅ Guia na seção 8 do ARQUITETURA.md |
 | **M2** Trocar ORM / cliente HTTP | ADR-02, ADR-06 | Só `PrismaUsuarioRepositorio` ou `AutenticacaoApiGateway` mudam | ✅ Garantido pelas portas |
