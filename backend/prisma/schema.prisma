@@ -7,21 +7,158 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Perfis definidos no documento de requisitos (seção 2)
+/// Atributo tipoUsuario de E-USUÁRIO (Diagrama de Classes de Entidades):
+/// distingue as especializações E-CIDADÃO, E-GESTOR e E-ADMINISTRADOR.
 enum Perfil {
   CIDADAO
   GESTOR
+  ADMINISTRADOR
 }
 
+/// E-USUÁRIO e suas especializações numa única tabela (diferenciadas por `perfil`).
+/// `telefone` é atributo de E-CIDADÃO. `ativo = false` é a remoção lógica do SD03.
 model Usuario {
   id         String   @id @default(uuid())
   nome       String
   email      String   @unique
+  telefone   String?
   senhaHash  String   @map("senha_hash")
   perfil     Perfil   @default(CIDADAO)
   ativo      Boolean  @default(true)
   criadoEm   DateTime @default(now()) @map("criado_em")
   atualizadoEm DateTime @updatedAt @map("atualizado_em")
 
+  /// Associação E-CIDADÃO 1 — 0..* E-OCORRÊNCIA (quem registrou).
+  ocorrencias          Ocorrencia[]      @relation("OcorrenciasDoCidadao")
+  /// Associação E-ADMINISTRADOR — E-OCORRÊNCIA (quem removeu, SD16).
+  ocorrenciasRemovidas Ocorrencia[]      @relation("OcorrenciasRemovidas")
+  /// Associação E-GESTOR — E-OCORRÊNCIA (quem atualizou, SD13).
+  atualizacoesStatus   HistoricoStatus[]
+  /// Associação E-CIDADÃO 1 — 0..* E-AVALIAÇÃO (SD06).
+  avaliacoes           Avaliacao[]
+  /// SD10: ocorrências que o usuário pediu para acompanhar.
+  inscricoesNotificacao InscricaoNotificacao[]
+  /// E-NOTIFICAÇÃO recebidas pelo usuário (SD10).
+  notificacoes         Notificacao[]
+
   @@map("usuarios")
+}
+
+/// Atributo `categoria` de E-OCORRÊNCIA (categorias do protótipo do Design Sprint).
+enum Categoria {
+  BURACO
+  ILUMINACAO
+  LIXO
+  ALAGAMENTO
+  AGUA_ESGOTO
+  SEGURANCA
+  OUTROS
+}
+
+/// Atributo `status` de E-OCORRÊNCIA, com os códigos do Diagrama de Estados – Ocorrência:
+/// RC = Recebido, EA = Em Análise, ED = Em Atendimento, RS = Resolvido, RU = Recusado.
+enum StatusOcorrencia {
+  RC
+  EA
+  ED
+  RS
+  RU
+}
+
+/// E-OCORRÊNCIA (Diagrama de Classes de Entidades).
+/// `numero` gera o protocolo único (RN01): SOS-<ano>-<numero com 5 dígitos>.
+/// `latitude`/`longitude`/`endereco`/`bairro` formam o atributo `local`.
+/// `ativa = false` é a remoção lógica do SD16.
+model Ocorrencia {
+  id                String           @id @default(uuid())
+  numero            Int              @unique @default(autoincrement())
+  cidadaoId         String           @map("cidadao_id")
+  cidadao           Usuario          @relation("OcorrenciasDoCidadao", fields: [cidadaoId], references: [id])
+  foto              String
+  latitude          Float
+  longitude         Float
+  endereco          String?
+  bairro            String?
+  categoria         Categoria
+  descricao         String
+  status            StatusOcorrencia @default(RC)
+  observacaoInterna String?          @map("observacao_interna")
+  ativa             Boolean          @default(true)
+  removidaPorId     String?          @map("removida_por_id")
+  removidaPor       Usuario?         @relation("OcorrenciasRemovidas", fields: [removidaPorId], references: [id])
+  criadoEm          DateTime         @default(now()) @map("criado_em")
+  atualizadoEm      DateTime         @updatedAt @map("atualizado_em")
+  historico         HistoricoStatus[]
+  /// Associação E-AVALIAÇÃO — E-OCORRÊNCIA (SD06): no máximo uma avaliação por ocorrência.
+  avaliacao         Avaliacao?
+  /// SD10: quem recebe notificações desta ocorrência.
+  inscricoes        InscricaoNotificacao[]
+  /// Associação E-OCORRÊNCIA — E-NOTIFICAÇÃO (SD10).
+  notificacoes      Notificacao[]
+
+  @@index([categoria, status])
+  @@index([cidadaoId])
+  @@map("ocorrencias")
+}
+
+/// Cada transição do Diagrama de Estados – Ocorrência fica registrada aqui:
+/// é a "timeline" que o cidadão acompanha (SD09) e o vínculo E-GESTOR — E-OCORRÊNCIA (SD13).
+model HistoricoStatus {
+  id           String           @id @default(uuid())
+  ocorrenciaId String           @map("ocorrencia_id")
+  ocorrencia   Ocorrencia       @relation(fields: [ocorrenciaId], references: [id], onDelete: Cascade)
+  status       StatusOcorrencia
+  observacao   String?
+  autorId      String?          @map("autor_id")
+  autor        Usuario?         @relation(fields: [autorId], references: [id])
+  criadoEm     DateTime         @default(now()) @map("criado_em")
+
+  @@index([ocorrenciaId])
+  @@map("historico_status")
+}
+
+/// E-AVALIAÇÃO (Diagrama de Classes de Entidades): atributos `satisfacao` e `comentario`.
+/// SD06 registrarSatisfacao(). RN04: só existe para ocorrência Resolvida (RS).
+model Avaliacao {
+  id           String     @id @default(uuid())
+  ocorrenciaId String     @unique @map("ocorrencia_id")
+  ocorrencia   Ocorrencia @relation(fields: [ocorrenciaId], references: [id], onDelete: Cascade)
+  cidadaoId    String     @map("cidadao_id")
+  cidadao      Usuario    @relation(fields: [cidadaoId], references: [id])
+  satisfacao   Boolean
+  comentario   String?
+  criadoEm     DateTime   @default(now()) @map("criado_em")
+
+  @@map("avaliacoes")
+}
+
+/// SD10 definirReceberNotificacao(protocolo): o usuário passa a receber as notificações da ocorrência.
+/// O cidadão que registrou a ocorrência é inscrito automaticamente (RFA_05).
+model InscricaoNotificacao {
+  ocorrenciaId String     @map("ocorrencia_id")
+  ocorrencia   Ocorrencia @relation(fields: [ocorrenciaId], references: [id], onDelete: Cascade)
+  usuarioId    String     @map("usuario_id")
+  usuario      Usuario    @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  criadoEm     DateTime   @default(now()) @map("criado_em")
+
+  @@id([ocorrenciaId, usuarioId])
+  @@index([usuarioId])
+  @@map("inscricoes_notificacao")
+}
+
+/// E-NOTIFICAÇÃO (Diagrama de Classes de Entidades): atributos `mensagem` e `idOcorrencia`.
+/// SD10 notificar(protocolo, status).
+model Notificacao {
+  id           String           @id @default(uuid())
+  ocorrenciaId String           @map("ocorrencia_id")
+  ocorrencia   Ocorrencia       @relation(fields: [ocorrenciaId], references: [id], onDelete: Cascade)
+  usuarioId    String           @map("usuario_id")
+  usuario      Usuario          @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  mensagem     String
+  status       StatusOcorrencia
+  lida         Boolean          @default(false)
+  criadoEm     DateTime         @default(now()) @map("criado_em")
+
+  @@index([usuarioId, criadoEm])
+  @@map("notificacoes")
 }

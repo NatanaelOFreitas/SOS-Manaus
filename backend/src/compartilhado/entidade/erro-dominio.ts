@@ -2,7 +2,7 @@
  * Erro de regra de negócio.
  *
  * As entidades e os controles lançam erros de domínio sem saber nada de HTTP.
- * Quem traduz o `codigo` para um status HTTP é a fronteira (ErroDominioFilter).
+ * Quem traduz o `codigo` para um status HTTP é a fronteira (tratarErroHttp).
  */
 export abstract class ErroDominio extends Error {
   abstract readonly codigo: string;

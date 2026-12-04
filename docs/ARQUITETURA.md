@@ -1,6 +1,7 @@
 # SOS Manaus: Documento de Arquitetura
 
-> Escopo atual: caso de uso **Fazer login** (RFA_02), implementado de ponta a ponta na API e no app Android.
+> A API implementa **todos os 17 casos de uso** do Diagrama de Casos de Uso, organizados conforme os diagramas em `docs/Diagramas` (ver seção 4.2): **usuários** (UC01, UC02, UC03, UC04, UC07, UC17), **ocorrências** (UC05, UC08, UC09, UC12, UC13, UC14, UC15, UC16), **avaliação** (UC06), **notificações** (UC10) e **mapa** (UC11).
+> A seção de perfis do documento de requisitos descreve cidadão e gestor; os diagramas também modelam administrador como ator. A API inclui esse perfil para aplicar a autorização exigida em UC02.
 > O painel da prefeitura existe como container, mas ainda é um esqueleto.
 
 **Sumário**
@@ -8,7 +9,7 @@
 1. [Visão geral em camadas](#1-visão-geral-em-camadas)
 2. [Containers e redes (Docker Compose)](#2-containers-e-redes-docker-compose)
 3. [O padrão Fronteira → Controle → Entidade](#3-o-padrão-fronteira--controle--entidade)
-4. [BCE na API (NestJS)](#4-bce-na-api-nestjs)
+4. [BCE na API (Express)](#4-bce-na-api-express)
 5. [BCE no app Android (Kotlin + Jetpack Compose)](#5-bce-no-app-android-kotlin--jetpack-compose)
 6. [O caso de uso "Fazer login" atravessando as camadas](#6-o-caso-de-uso-fazer-login-atravessando-as-camadas)
 7. [Testes por camada](#7-testes-por-camada)
@@ -26,7 +27,7 @@ O sistema segue uma **arquitetura cliente-servidor em camadas**. Cada camada só
 |---|---|---|---|
 | **Apresentação (mobile)** | App do cidadão | Kotlin + Jetpack Compose | Interface do cidadão: login, registrar e acompanhar ocorrências |
 | **Apresentação (front)** | Painel da prefeitura | React + Vite (TypeScript) | Interface do gestor público: gerenciar ocorrências |
-| **Aplicação** | API REST | Node.js + NestJS (TypeScript) + JWT | Regras de negócio, autenticação, autorização e acesso aos dados |
+| **Aplicação** | API REST | Node.js + Express (TypeScript) + JWT | Regras de negócio, autenticação, autorização e acesso aos dados |
 | **Dados** | Banco de dados | PostgreSQL + PostGIS | Persistência, incluindo dados geoespaciais das ocorrências |
 
 ```mermaid
@@ -36,7 +37,7 @@ flowchart TB
         F["🖥️ Painel da prefeitura<br/>React + Vite"]
     end
     subgraph Aplicacao["Camada de aplicação"]
-        A["⚙️ API REST<br/>NestJS + JWT"]
+        A["⚙️ API REST<br/>Express + JWT"]
     end
     subgraph Dados["Camada de dados"]
         D[("🗄️ PostgreSQL + PostGIS")]
@@ -89,7 +90,7 @@ flowchart LR
 **Decisões importantes do compose** (justificadas no ADR-09 da avaliação):
 
 - **Redes separadas:** só a `api` participa da `rede_dados`. Mesmo que o container do front ou do mobile fosse comprometido, ele não teria rota até o banco.
-- **Banco sem porta exposta:** para inspecionar o banco em desenvolvimento, use `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d`.
+- **Banco sem porta exposta:** para inspecionar o banco dentro do container, use `docker compose exec db psql -U sos -d sos_manaus`.
 - **Ordem de subida com healthchecks:** `db` saudável → `api` saudável → `front` e `mobile`.
 - **Segredos fora do código:** `JWT_SECRET` vem do `.env`, e o compose recusa subir sem ele.
 - **Container mobile:** um app Android não "roda" dentro de um container, ele roda no celular ou no emulador. Por isso o container da camada mobile é o **ambiente de build e distribuição**. Ele compila o APK num ambiente reprodutível (JDK 17, Android SDK 36, Gradle 8.14), roda os testes e serve o APK em `http://localhost:8081`.
@@ -103,7 +104,7 @@ O padrão **BCE** (*Boundary–Control–Entity*) foi proposto por Ivar Jacobson
 | Estereótipo | Símbolo UML | Pergunta que responde | No SOS Manaus |
 |---|---|---|---|
 | **Fronteira** (*boundary*) | ⊢○ | *Como o sistema conversa com o mundo de fora?* | Telas Compose, controllers HTTP, DTOs, cliente da API, armazenamento local |
-| **Controle** (*control*) | ○ com seta | *Qual é o fluxo do caso de uso?* | `AutenticarUsuarioControle`, `SessaoControle`, `LoginControle` |
+| **Controle** (*control*) | ○ com seta | *Qual é o fluxo do caso de uso?* | `AutenticacaoControle`, `SessaoControle`, `LoginControle` |
 | **Entidade** (*entity*) | ○ sublinhado | *Quais dados e regras de negócio existem?* | `Usuario`, `Credenciais`, `Perfil`, `Canal`, `EstadoSessao` |
 
 ### 3.1 Regras de comunicação (regras de robustez)
@@ -122,7 +123,7 @@ Em resumo:
 3. O **controle** coordena o caso de uso: busca entidades, chama as regras delas e decide o próximo passo.
 4. A **entidade** não depende de nada: nem de framework, nem de banco, nem de HTTP.
 
-> **Nota (decisão consciente):** a fronteira pode *receber e exibir* dados que vêm do controle, mesmo quando o tipo está declarado na camada de entidade (por exemplo, a tela inicial recebe um `Usuario` para mostrar o nome, e o `LoginDto` usa o enum `Canal` para validar o formato). O que a fronteira **não pode** é chamar regras de negócio, criar ou persistir entidades. Isso evita duplicar classes "espelho" só para atravessar a camada. O ADR-02 discute esse trade-off.
+> **Nota (decisão consciente):** a fronteira pode *receber e exibir* dados que vêm do controle, mesmo quando o tipo está declarado na camada de entidade (por exemplo, a tela inicial recebe um `Usuario` para mostrar o nome, e a rota de login usa o enum `Canal` para validar o formato). O que a fronteira **não pode** é chamar regras de negócio, criar ou persistir entidades. Isso evita duplicar classes "espelho" só para atravessar a camada. O ADR-02 discute esse trade-off.
 
 ### 3.2 Complemento: portas e infraestrutura
 
@@ -130,7 +131,7 @@ O BCE clássico não diz onde ficam o banco, o bcrypt ou o JWT. Se o controle us
 
 - O **controle** declara uma **porta** (interface/classe abstrata) com o que precisa: `UsuarioRepositorio`, `CifradorSenha`, `EmissorToken` (API); `AutenticacaoGateway`, `ArmazenamentoSessao` (app).
 - Uma classe de **infraestrutura** (na API) ou de **fronteira com sistema externo** (no app) implementa a porta: `PrismaUsuarioRepositorio`, `BcryptCifradorSenha`, `AutenticacaoApiGateway`...
-- A ligação entre a porta e a implementação acontece **num único lugar**: `autenticacao.module.ts` na API e `AppContainer` no app.
+- A API liga os componentes com chamadas de construtor em `main.ts` e `configurar-app.ts`. No Android, a ligação acontece no `AppContainer`.
 
 ```mermaid
 flowchart LR
@@ -146,69 +147,139 @@ flowchart LR
 
 ---
 
-## 4. BCE na API (NestJS)
+## 4. BCE na API (Express)
 
 ### 4.1 Estrutura de pastas
 
+O módulo `usuarios` segue os nomes do **Diagrama de Classes Geral**: cada fronteira (`F-*`) conversa com um controle (`C-*`), e os controles usam as entidades (`E-*`) do **Diagrama de Classes de Entidades**.
+
 ```
 backend/src/
-├── main.ts                         ponto de entrada
-├── configurar-app.ts               configuração da fronteira HTTP (pipes, filtros, CORS)
-├── app.module.ts                   junta os módulos
+├── main.ts                         abre a conexão com o banco e inicia o servidor
+├── configurar-app.ts               liga cada F-* ao seu C-* (Diagrama de Classes Geral)
 ├── compartilhado/
-│   ├── entidade/erro-dominio.ts            ENTIDADE: classe-base dos erros de regra de negócio
-│   ├── fronteira/erro-dominio.filter.ts    FRONTEIRA: converte erro de domínio em resposta HTTP
-│   └── infraestrutura/prisma/              INFRA: conexão com o PostgreSQL
+│   ├── entidade/erro-dominio.ts            classe-base dos erros de regra de negócio
+│   ├── fronteira/erro-http.ts             converte erros em HTTP (cada código cita a mensagem do SD)
+│   └── fronteira/limitar-requisicoes.ts    limita requisições por IP (RNF03)
 └── modulos/
-    ├── saude/fronteira/saude.controller.ts FRONTEIRA técnica: GET /health (healthcheck do Docker)
-    └── autenticacao/
-        ├── autenticacao.module.ts          liga cada porta à sua implementação
+    ├── saude/fronteira/saude.controller.ts FRONTEIRA técnica: GET /health
+    └── usuarios/
         ├── fronteira/
-        │   ├── autenticacao.controller.ts  POST /auth/login, GET /auth/me
-        │   ├── dto/login.dto.ts            formato e validação da requisição
-        │   ├── jwt.strategy.ts             lê e verifica o token que chega
-        │   └── jwt-auth.guard.ts           barra rotas sem token
+        │   ├── usuario.fronteira.ts        F-USUÁRIO       → SD01 Login, SD03 Remover usuário
+        │   ├── administrador.fronteira.ts  F-ADMINISTRADOR → SD02 Cadastrar gestor, SD17 Cadastrar administrador
+        │   ├── cidadao.fronteira.ts        F-CIDADÃO       → SD04 Cadastrar cidadão, SD07 Editar informações, SD06 Avaliar resolução
+        │   ├── sessao.ts                   exige usuário logado (sessão aberta no SD01)
+        │   └── validacao.ts                formato dos campos (login, senha, nome, telefone)
         ├── controle/
-        │   ├── autenticar-usuario.controle.ts     caso de uso "Fazer login"
-        │   ├── obter-usuario-logado.controle.ts   caso de uso "Obter usuário logado"
+        │   ├── usuario.controle.ts         C-USUÁRIO       (UC01, UC03)
+        │   ├── administrador.controle.ts   C-ADMINISTRADOR (UC02, UC17)
+        │   ├── cidadao.controle.ts         C-CIDADÃO       (UC04, UC07)
         │   └── portas/cifrador-senha.ts, emissor-token.ts
         ├── entidade/
-        │   ├── usuario.ts                  entidade Usuario e suas regras
-        │   ├── perfil.ts                   Perfil, Canal e a regra "perfil × canal"
-        │   ├── erros.ts                    erros de domínio da autenticação
+        │   ├── usuario.ts                  E-USUÁRIO (classe-mãe abstrata)
+        │   ├── cidadao.ts                  E-CIDADÃO (telefone, registrarContaCidadao, editarInformacao)
+        │   ├── gestor.ts                   E-GESTOR (registrarContaGestor)
+        │   ├── administrador.ts            E-ADMINISTRADOR (registrarContaAdministrador)
+        │   ├── reconstituir-usuario.ts     generalização: recria a especialização pelo tipoUsuario
+        │   ├── perfil.ts                   tipoUsuario, Canal e a regra "perfil × canal"
+        │   ├── erros.ts                    erros de domínio (cada um cita a mensagem do SD)
         │   └── usuario.repositorio.ts      contrato de persistência (porta)
         ├── infraestrutura/
         │   ├── prisma-usuario.repositorio.ts
         │   ├── bcrypt-cifrador-senha.ts
         │   └── jwt-emissor-token.ts
-        └── testes/usuario-repositorio-em-memoria.ts
+        └── testes/                         repositório em memória e portas falsas
+    └── ocorrencias/
+        ├── fronteira/
+        │   ├── ocorrencia.fronteira.ts     F-OCORRÊNCIA → SD05, SD08, SD09, SD10, SD12, SD13, SD14, SD15, SD16
+        │   ├── mapa.fronteira.ts           F-MAPA       → SD11 Ver mapa das ocorrências
+        │   └── validacao.ts                formato: foto (data URL + assinatura do arquivo), filtros da RN07
+        ├── controle/
+        │   ├── ocorrencia.controle.ts      C-OCORRÊNCIA (um método por diagrama de sequência, inclusive SD06 e SD10)
+        │   ├── mapa.controle.ts            C-MAPA (SD11)
+        │   ├── portas/armazenador-fotos.ts onde a foto é guardada (disco hoje, S3 no futuro: ADR-10)
+        │   └── portas/notificador.ts       entrega por push (log hoje, FCM no futuro: ADR-11)
+        ├── entidade/
+        │   ├── ocorrencia.ts               E-OCORRÊNCIA (registrar, bloquear repetida, atualizar, remover, painel,
+        │   │                                             avaliarResolucao, definirReceberNotificacao, acessarMapa)
+        │   ├── avaliacao.ts                E-AVALIAÇÃO (registrarSatisfacao)
+        │   ├── notificacao.ts              E-NOTIFICAÇÃO (notificar)
+        │   ├── notificacao.repositorio.ts  consultas da caixa de notificações (porta)
+        │   ├── status.ts                   Diagrama de Estados – Ocorrência (RC, EA, ED, RS, RU e as transições)
+        │   ├── categoria.ts                categorias do protótipo
+        │   ├── local.ts                    atributo local (GPS + endereço/bairro) e distância
+        │   ├── atores.ts                   quem pode cada caso de uso (Diagrama de Casos de Uso)
+        │   ├── erros.ts                    erros de domínio (cada um cita a mensagem do SD)
+        │   └── ocorrencia.repositorio.ts   contrato de persistência (porta)
+        ├── infraestrutura/
+        │   ├── prisma-ocorrencia.repositorio.ts   Prisma + consultas de proximidade no PostGIS
+        │   ├── prisma-notificacao.repositorio.ts
+        │   ├── disco-armazenador-fotos.ts
+        │   └── log-notificador.ts
+        └── testes/                         repositórios em memória, armazenador e notificador falsos
 ```
 
-### 4.2 Classe por classe
+### 4.2 Rastreabilidade: diagrama → código
 
-| Classe | Camada | Responsabilidade | Não pode... |
-|---|---|---|---|
-| `AutenticacaoController` | Fronteira | Receber `POST /auth/login` e `GET /auth/me` e chamar o controle | ...conferir senha, consultar banco ou decidir quem pode entrar |
-| `LoginDto` | Fronteira | Validar o **formato** (e-mail válido, senha ≥ 6, canal conhecido) e responder 400 | ...validar regra de negócio |
-| `JwtStrategy` / `JwtAuthGuard` | Fronteira | Extrair e verificar o token do cabeçalho `Authorization` e pedir o usuário ao controle | ...acessar o repositório diretamente |
-| `ErroDominioFilter` | Fronteira | Traduzir `CREDENCIAIS_INVALIDAS → 401`, `CANAL_NAO_PERMITIDO → 403`... | ...decidir *quando* o erro acontece |
-| `AutenticarUsuarioControle` | Controle | Normalizar o e-mail, buscar o usuário, comparar a senha, aplicar `garantirAcessoAo(canal)` e emitir o token | ...saber de HTTP, Prisma, bcrypt ou JWT |
-| `ObterUsuarioLogadoControle` | Controle | Confirmar a cada requisição que o dono do token existe e está ativo | ...saber de HTTP |
-| `CifradorSenha`, `EmissorToken` | Controle (portas) | Dizer *o que* o controle precisa | ...conter implementação |
-| `Usuario` | Entidade | Dados do usuário e as regras: ativo? perfil permitido no canal? visão pública sem hash | ...depender de qualquer biblioteca |
-| `Perfil`, `Canal`, `PERFIS_PERMITIDOS_POR_CANAL` | Entidade | Regra de negócio: cidadão → app, gestor → painel | — |
-| `UsuarioRepositorio` | Entidade (porta) | Contrato: buscar usuário por e-mail ou id | ...citar Prisma |
-| `PrismaUsuarioRepositorio` | Infraestrutura | Converter linha do banco ↔ entidade `Usuario` | ...conter regra de negócio |
-| `BcryptCifradorSenha`, `JwtEmissorToken` | Infraestrutura | Implementar as portas com as bibliotecas reais | — |
+| UC | Diagrama | Rota (fronteira) | Controle e método | Entidades e métodos |
+|---|---|---|---|---|
+| UC01 Login | SD01 / VCP01 | `POST /auth/login`, `GET /auth/me` (F-USUÁRIO) | `UsuarioControle.inserirDadosLogin` (1.1) | `E-USUÁRIO.garantirAcessoAo` (1.1.2 acesso / 1.1.3 acessoNegado) |
+| UC03 Remover usuário | SD03 / VCP03 | `DELETE /usuarios/:id?confirmacao=true` (F-USUÁRIO) | `UsuarioControle.deletarUsuario` (1.1 → 1.1.1 solicitarDelete → 1.1.1.1 confirmarDelete) | `E-USUÁRIO.removerUsuario` (1.1.1.1.1): **desativa** a conta |
+| UC02 Cadastrar gestor | SD02 / VCP02 | `POST /gestores` (F-ADMINISTRADOR) | `AdministradorControle.processaCadastroGestor` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida` (1.1.1.1.1), `E-GESTOR.registrarContaGestor` (1.1.1.1.2.1) |
+| UC17 Cadastrar administrador | SD17 / VCP17 | `POST /administradores` (F-ADMINISTRADOR) | `AdministradorControle.processaCadastroAdministrador` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida`, `E-ADMINISTRADOR.registrarContaAdministrador` (1.1.1.1.2.1) |
+| UC04 Cadastrar cidadão | SD04 / VCP04 | `POST /cidadaos` (F-CIDADÃO) | `CidadaoControle.processarCadastroCidadao` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida`, `E-CIDADÃO.registrarContaCidadao` (1.1.1.1.2.1) |
+| UC07 Editar informações | SD07 / VCP07 | `PATCH /cidadaos/me` (F-CIDADÃO) | `CidadaoControle.editarInformacao` (1.1) | `E-USUÁRIO.editarUsuario` (1.1.1), `E-CIDADÃO.editarInformacao(telefone)` (1.1.1.1) |
+| UC08 Registrar ocorrência | SD08 / VCP08 | `POST /ocorrencias` (F-OCORRÊNCIA) | `OcorrenciaControle.processaRegistroOcorrencia` (1.1) | `getListaLocalCategoriaDescricaoOcorrencias` (1.1.1.1, repositório), `E-OCORRÊNCIA.bloqueiaOcorrenciaRepetida` (1.1.1.2), `E-OCORRÊNCIA.registrarOcorrencia` (1.1.1.3) |
+| UC05 Visualizar ocorrências (cidadão) | SD05 / VCP05 | `GET /ocorrencias/minhas` | `processaVisualizarOcorrenciasCidadao` (1.1) | `visualizarOcorrenciasCidadao` (1.1.1, repositório) + `paraCidadao()` |
+| UC09 Acompanhar status | SD09 / VCP09 | `GET /ocorrencias/protocolo/:protocolo` | `acessaAcompanharStatus` (1.1) | `E-OCORRÊNCIA.acompanharStatus` (1.1.1 → ReturnStatus); resposta = 1.1.2 mostrarStatus |
+| UC12 Visualizar ocorrências (prefeitura) | SD12 / VCP12 | `GET /ocorrencias?categoria&status&bairro&latitude&longitude&raio` | `processaVisualizarOcorrenciasPrefeitura` (1.1) | `visualizarOcorrenciasPrefeitura` (1.1.1, repositório, filtros da RN07) |
+| UC13 Atualizar ocorrência | SD13 / VCP13 | `PATCH /ocorrencias/:id` | `processaAtualizarOcorrencias` (1.1) | `E-OCORRÊNCIA.atualizarOcorrencia(status)` (1.1.1) → `atualizarStatus` (Diagrama de Estados) |
+| UC14 Buscar protocolo | SD14 / VCP14 | `GET /ocorrencias/busca?protocolo&categoria` | `processaBuscarProtocolo` (1.1) | `buscarProtocolo(protocolo, categoria)` (1.1.1) |
+| UC15 Acessar painel principal | SD15 / VCP15 | `GET /painel` | `processaAcessarPainelPrincipal` (1.1) | `E-OCORRÊNCIA.acessarPainelPrincipal` (1.1.1) |
+| UC16 Remover ocorrências | SD16 / VCP16 | `DELETE /ocorrencias/:id?confirmacao=true` | `processaRemoverOcorrencias` (1.1 → 1.1.1 solicitaDelete → 1.1.1.1 confirmarDelete) | `E-OCORRÊNCIA.removerOcorrencia` (1.1.1.1.1): **remoção lógica** |
+| UC06 Avaliar resolução | SD06 / VCP06 | `POST /cidadaos/me/ocorrencias/:id/avaliacao` (F-CIDADÃO) | `OcorrenciaControle.avaliarResolucao` (1.1) | `E-OCORRÊNCIA.avaliarResolucao` (1.1.1) → `E-AVALIAÇÃO.registrarSatisfacao` (1.1.1.1) |
+| UC10 Receber notificação | SD10 / VCP10 | `POST /ocorrencias/protocolo/:protocolo/notificacoes`; caixa: `GET /notificacoes`, `PATCH /notificacoes/:id/lida` (F-OCORRÊNCIA) | `processaReceberNotificacao(protocolo)` (1.1) | `E-OCORRÊNCIA.definirReceberNotificacao(protocolo)` (1.1.1) → `E-NOTIFICAÇÃO.notificar(protocolo, status)` (1.1.1.1); também a cada mudança do SD13 |
+| UC11 Ver mapa das ocorrências | SD11 / VCP11 | `GET /mapa?latitude&longitude&raio&categoria&status` (F-MAPA) | `MapaControle.processaVisualizarMapa(local)` (1.1) | `E-OCORRÊNCIA.acessarMapa(local)` (1.1.1) |
+
+**Decisões de implementação em relação aos diagramas:**
+
+- **Login = e-mail.** O atributo `login` de E-USUÁRIO é o e-mail da conta.
+- **Canal no login (SD01).** O cliente informa `canal` (`APP_CIDADAO` ou `PAINEL_PREFEITURA`); a entidade decide se o `tipoUsuario` pode usar esse canal (ADR-08).
+- **getListaLoginUsuarios() (SD02/SD04/SD17).** Em vez de carregar todos os logins, o repositório responde se *aquele* login já existe (`existeLogin`); a decisão de bloquear continua na entidade (`bloqueiaContaRepetida`).
+- **Remoção lógica (SD03).** `removerUsuario()` marca a conta como inativa: ela não faz mais login, suas sessões abertas caem na hora e o histórico de ocorrências é preservado. O login continua reservado.
+- **Confirmação (SD03 1.1.1 / 1.1.1.1).** Sem `?confirmacao=true` a API responde **428** (`CONFIRMACAO_NECESSARIA`), que é o `solicitarDelete`; com a confirmação, executa o `confirmarDelete`.
+- **Primeiro administrador (SD17).** No diagrama, um administrador cadastra outro; o primeiro é provisionado pelo seed (`ADMIN_EMAIL`/`ADMIN_PASSWORD` no `.env`).
+- **Generalização numa tabela só.** E-CIDADÃO, E-GESTOR e E-ADMINISTRADOR ficam na tabela `usuarios`, diferenciados pela coluna `perfil` (tipoUsuario); `telefone` só é aceito para cidadão.
+
+**Decisões de implementação das ocorrências:**
+
+- **Diagrama de Estados – Ocorrência.** Os códigos do banco são os do diagrama (`RC`, `EA`, `ED`, `RS`, `RU`). A entidade só aceita as setas do diagrama: RC→EA (Analisar queixa), EA→ED (Avaliar [válidas]), EA→RU (Avaliar [inválidas]) e ED→RS (Concluir). RS e RU são finais. Qualquer outra mudança responde **409** `TRANSICAO_STATUS_INVALIDA`.
+- **Linha do tempo.** Cada transição fica na tabela `historico_status`, com o gestor que a fez. Essa tabela é a associação E-GESTOR — E-OCORRÊNCIA do diagrama de entidades e o que o cidadão vê no SD09.
+- **Protocolo (RN01).** É gerado pelo sistema a partir de um número sequencial, no formato do protótipo: `SOS-2026-00042`. Por isso, no SD08, `protocolo` e `observacaoInterna` **não** são aceitos do cidadão (a API responde 400 se vierem); a observação interna é do gestor, no SD13.
+- **Ocorrência repetida (SD08 1.1.1.1/1.1.1.2).** `getListaLocalCategoriaDescricaoOcorrencias()` busca ocorrências **abertas** (RC, EA ou ED) da **mesma categoria** a até **50 m** do local, usando o PostGIS (`ST_DWithin`). A descrição não entra na comparação, porque dois cidadãos descrevem o mesmo buraco com palavras diferentes. A resposta **409** traz o `protocoloExistente`, para o app oferecer o acompanhamento (e, no futuro, a confirmação da RN05).
+- **Foto (RN02).** O app envia a foto no próprio JSON, como data URL base64 (JPEG, PNG ou WebP, até 5 MB). A fronteira confere a assinatura do arquivo; a porta `ArmazenadorFotos` grava e devolve o endereço `/fotos/<uuid>.<ext>`, que é o atributo `foto : String`. Hoje a gravação é em disco, num volume Docker; o ADR-10 prevê trocar por S3 sem mudar o controle.
+- **Local.** O diagrama tipa `local` como `int`; na implementação ele é latitude/longitude do GPS (RFC_02) mais endereço e bairro opcionais, que permitem os filtros de localização da RN07.
+- **Atores.** Cidadão: SD05, SD08, SD09 (só as próprias). Gestor Público: SD12, SD13, SD14, SD15. Administrador: SD16, e também consulta (SD12, SD14, SD15) para localizar o que vai remover. Só o gestor muda status.
+- **Remoção lógica (SD16).** A ocorrência fica com `ativa = false` e guarda quem a removeu (associação E-ADMINISTRADOR — E-OCORRÊNCIA); some de todas as consultas, mas o registro é preservado.
+
+**Decisões de implementação da avaliação, das notificações e do mapa:**
+
+- **Avaliação (SD06).** No diagrama, o Cidadão fala com **F-CIDADÃO**, que chama o **C-OCORRÊNCIA**; por isso a rota fica em `/cidadaos/me/...` e a fronteira do cidadão recebe também o controle de ocorrência. O corpo é a pergunta do Design Sprint, "O problema foi realmente resolvido?" (`satisfacao: true/false`), mais um `comentario` opcional de até 500 caracteres: são os atributos de E-AVALIAÇÃO.
+- **Regras da avaliação.** Só se avalia uma ocorrência **Resolvida** (RN04: 409 `AVALIACAO_NAO_PERMITIDA`). Só avalia quem a registrou (para os demais, 404). Cada ocorrência tem **uma** avaliação (409 `OCORRENCIA_JA_AVALIADA`), garantida também por índice único no banco. As respostas para o cidadão trazem `podeSerAvaliada` e `avaliacao`, para o app saber quando mostrar o botão.
+- **Notificações (SD10).** `definirReceberNotificacao(protocolo)` inscreve o usuário na ocorrência (tabela `inscricoes_notificacao`) e gera a primeira E-NOTIFICAÇÃO com o status atual. Quem registra a ocorrência já entra inscrito (RFA_05). Qualquer cidadão com o protocolo pode se inscrever: é o caminho natural quando o SD08 bloqueia uma ocorrência repetida e devolve o `protocoloExistente`. Quem está inscrito também acompanha o status no SD09.
+- **Quando se notifica.** Toda mudança de status do SD13 gera uma E-NOTIFICAÇÃO (`mensagem`, `idOcorrencia`) para cada inscrito, gravada **na mesma transação** da mudança. Só mudar a observação interna não notifica ninguém.
+- **Entrega por push.** Depois de gravar, o C-OCORRÊNCIA entrega pela porta `Notificador`. Hoje a implementação é o `LogNotificador` (só registra no log); o FCM do ADR-11 entra como outra implementação, sem mexer em controle ou entidade. Se o push falhar, a operação não é desfeita: o app sempre encontra as notificações em `GET /notificacoes`.
+- **Mapa (SD11).** O `local` do diagrama é o centro e o raio da área visível (até 20 km; sem coordenadas, o centro de Manaus com 3 km). A busca usa o mesmo `ST_DWithin` do PostGIS. Por padrão o mapa mostra RC, EA, ED e RS; as recusadas (RU) só aparecem se pedidas pelo filtro `status`. Os marcadores não levam quem registrou nem a observação interna (RN06), e são no máximo 100 por consulta.
+- **Atores da fase.** SD06 e SD10: Cidadão. SD11: "Usuário do app", que no app é o Cidadão; gestores e administradores usam a lista filtrada do SD12.
 
 ### 4.3 Erros atravessando as camadas
 
-A entidade lança `CanalNaoPermitidoErro`, o controle não captura e a fronteira (`ErroDominioFilter`) converte em HTTP:
+A entidade lança `CanalNaoPermitidoErro`, o controle não captura e a fronteira (`tratarErroHttp`) converte em HTTP:
 
 ```json
 HTTP 403
 { "statusCode": 403, "codigo": "CANAL_NAO_PERMITIDO",
-  "message": "Esta conta é de gestor. Acesse pelo painel da prefeitura." }
+  "message": "Esta conta não é de cidadão. Acesse pelo painel da prefeitura." }
 ```
 
 O app usa o `codigo` e a `message` sem precisar conhecer a regra.
@@ -281,9 +352,9 @@ flowchart LR
         GW["⊢ AutenticacaoApiGateway"]
         AR["⊢ ArmazenamentoSessaoDataStore"]
     end
-    subgraph API["API NestJS"]
-        CT["⊢ AutenticacaoController"]
-        CA(("⟳ AutenticarUsuarioControle"))
+    subgraph API["API Express"]
+        CT["⊢ rotasAutenticacao"]
+        CA(("⟳ AutenticacaoControle"))
         EU["◯ Usuario"]
         RP["◯ UsuarioRepositorio"]
     end
@@ -313,8 +384,8 @@ sequenceDiagram
     participant GW as AutenticacaoApiGateway<br/>«fronteira»
     end
     box API
-    participant AC as AutenticacaoController<br/>«fronteira»
-    participant AU as AutenticarUsuarioControle<br/>«controle»
+    participant AC as rotasAutenticacao<br/>«fronteira»
+    participant AU as AutenticacaoControle<br/>«controle»
     participant U as Usuario<br/>«entidade»
     participant R as PrismaUsuarioRepositorio<br/>«infra»
     end
@@ -327,7 +398,7 @@ sequenceDiagram
     LC->>SC: entrar(credenciais)
     SC->>GW: autenticar(credenciais.normalizadas())
     GW->>AC: POST /auth/login {email, senha, canal: APP_CIDADAO}
-    AC->>AC: LoginDto valida formato (400 se inválido)
+    AC->>AC: Valida formato (400 se inválido)
     AC->>AU: executar(comando)
     AU->>R: buscarPorEmail(email)
     R->>DB: SELECT ... WHERE email = ?
@@ -349,11 +420,11 @@ sequenceDiagram
 | Situação | Onde é detectada | Resultado para o cidadão |
 |---|---|---|
 | Campo vazio, e-mail malformado, senha < 6 | Entidade `Credenciais` (app) | Erro abaixo do campo, sem chamar a API |
-| Mesmo caso, mas vindo de um cliente que pulou a validação | `LoginDto` (fronteira da API) | HTTP 400 |
-| E-mail inexistente ou senha errada | `AutenticarUsuarioControle` | 401 "E-mail ou senha incorretos." (mesma mensagem nos dois casos) |
-| Conta de gestor no app | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta é de gestor..." |
+| Mesmo caso, mas vindo de um cliente que pulou a validação | Rota Express (fronteira da API) | HTTP 400 |
+| E-mail inexistente ou senha errada | `AutenticacaoControle` | 401 "E-mail ou senha incorretos." (mesma mensagem nos dois casos) |
+| Conta de gestor no app | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta não é de cidadão..." |
 | Conta desativada | Entidade `Usuario.garantirAcessoAo` | 403 "Esta conta está desativada." |
-| Mais de 5 tentativas por minuto | `ThrottlerGuard` (fronteira da API) | 429, e o app mostra "Muitas tentativas..." |
+| Mais de 5 tentativas por minuto | `limitarRequisicoes` (fronteira da API) | 429, e o app mostra "Muitas tentativas..." |
 | Sem internet ou API fora do ar | `AutenticacaoApiGateway` (IOException) | "Não foi possível conectar ao servidor..." |
 | Token vencido ao reabrir o app | `SessaoControle.restaurar` | Token apagado e tela de login |
 
@@ -365,9 +436,9 @@ A separação em camadas é o que permite testar cada parte isolada:
 
 | Camada | API (Jest) | App (JUnit) | O que é substituído |
 |---|---|---|---|
-| Entidade | `usuario.spec.ts` | `CredenciaisTest.kt` | Nada: regras puras |
-| Controle | `autenticar-usuario.controle.spec.ts` | `SessaoControleTest.kt`, `LoginControleTest.kt` | Portas trocadas por implementações falsas em memória |
-| Fronteira | `autenticacao.controller.spec.ts` (Supertest, HTTP real) | — (testes de UI ficam para depois) | Só o banco (repositório em memória) |
+| Entidade | `usuario.spec.ts` (E-USUÁRIO e especializações), `ocorrencia.spec.ts` (E-OCORRÊNCIA e todas as setas do Diagrama de Estados), `fase4.spec.ts` (E-AVALIAÇÃO, E-NOTIFICAÇÃO, acessarMapa) | `CredenciaisTest.kt` | Nada: regras puras |
+| Controle | `usuario.controle.spec.ts`, `administrador.controle.spec.ts`, `cidadao.controle.spec.ts`, `ocorrencia.controle.spec.ts` (um bloco por SD), `fase4.controle.spec.ts` (SD06, SD10, SD11) | `SessaoControleTest.kt`, `LoginControleTest.kt` | Portas trocadas por implementações falsas em memória |
+| Fronteira | `usuarios.http.spec.ts`, `ocorrencias.http.spec.ts`, `fase4.http.spec.ts` (Supertest, HTTP real) | — (testes de UI ficam para depois) | Só o banco (repositório em memória) |
 
 Comandos: `npm test` em `backend/`; `gradlew test` em `android/`. O build do container `mobile` também roda os testes JUnit e **falha se algum teste quebrar**.
 
@@ -375,15 +446,15 @@ Comandos: `npm test` em `backend/`; `gradlew test` em `android/`. O build do con
 
 ## 8. Como criar um novo caso de uso seguindo o padrão
 
-Exemplo: **UC01 – Registrar ocorrência**.
+Exemplo: **UC08 – Registrar ocorrência**.
 
 **API**: criar `modulos/ocorrencias/` com:
 
 1. `entidade/ocorrencia.ts` com as regras (categoria válida, foto obrigatória, protocolo) e `ocorrencia.repositorio.ts` (porta).
 2. `controle/registrar-ocorrencia.controle.ts`, com novas portas se precisar (por exemplo, `ArmazenadorFotos` para o S3).
-3. `fronteira/ocorrencias.controller.ts` + `dto/registrar-ocorrencia.dto.ts`.
+3. `fronteira/ocorrencias.controller.ts` com a rota Express e a validação da entrada.
 4. `infraestrutura/prisma-ocorrencia.repositorio.ts` (com SQL PostGIS para a localização) e `s3-armazenador-fotos.ts`.
-5. `ocorrencias.module.ts` ligando as portas às implementações.
+5. Registrar a rota e ligar as portas às implementações em `configurar-app.ts`.
 
 **App**: `entidade/Ocorrencia.kt` → `controle/RegistrarOcorrenciaControle.kt` + porta `OcorrenciaGateway` → `fronteira/ui/registrar/RegistrarScreen.kt` + `fronteira/api/OcorrenciaApiGateway.kt` → ligação no `AppContainer`.
 

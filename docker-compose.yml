@@ -23,10 +23,14 @@ services:
       - db_data:/var/lib/postgresql/data
     networks: [rede_dados]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sos -d sos_manaus"]
+      # -h 127.0.0.1 testa por TCP. Na 1ª subida, a imagem PostGIS liga um Postgres
+      # temporário (só socket interno) para instalar as extensões e depois reinicia;
+      # testar pelo socket marcaria "pronto" cedo demais e a migração seria interrompida.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U sos -d sos_manaus"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
+      start_period: 30s
     # Sem "ports": o banco não fica exposto fora do Docker.
     # Para inspecionar com DBeaver/Prisma Studio, use o docker-compose.dev.yml.
 
@@ -38,7 +42,13 @@ services:
       DATABASE_URL: postgresql://sos:${POSTGRES_PASSWORD:-sos}@db:5432/sos_manaus?schema=public
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET no arquivo .env}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Defina ADMIN_EMAIL no arquivo .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no arquivo .env}
       PORT: 3000
+      # Fotos das ocorrências (atributo `foto` de E-OCORRÊNCIA, SD08), servidas em /fotos
+      FOTOS_DIR: /app/uploads/fotos
+    volumes:
+      - fotos_data:/app/uploads/fotos
     ports:
       - "3000:3000"
     depends_on:
@@ -87,3 +97,4 @@ networks:
 
 volumes:
   db_data:
+  fotos_data:
