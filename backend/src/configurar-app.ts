@@ -1,4 +1,5 @@
 import express from 'express';
+import { fronteiraDocumentacao } from './compartilhado/fronteira/documentacao/swagger.fronteira';
 import { tratarErroHttp } from './compartilhado/fronteira/erro-http';
 import { limitarRequisicoes } from './compartilhado/fronteira/limitar-requisicoes';
 import { AdministradorControle } from './modulos/usuarios/controle/administrador.controle';
@@ -86,6 +87,8 @@ export function configurarApp({
     next();
   });
   app.get('/health', verificarSaude);
+  // Documentação Swagger: GET /docs (Swagger UI) e GET /openapi.json (especificação OpenAPI 3)
+  app.use(fronteiraDocumentacao());
   if (diretorioFotos) {
     // Atributo `foto` de E-OCORRÊNCIA: as fotos gravadas em disco ficam acessíveis por URL.
     app.use('/fotos', express.static(diretorioFotos, { index: false, dotfiles: 'ignore', fallthrough: false }));

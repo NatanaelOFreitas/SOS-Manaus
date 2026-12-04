@@ -8,6 +8,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 |---|---|
 | [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md) | Camadas, containers, redes, padrão BCE na API e no app, diagramas de robustez e de sequência |
 | [`docs/AVALIACAO-DECISOES.md`](docs/AVALIACAO-DECISOES.md) | 11 ADRs, matrizes de decisão ponderadas, cenários de qualidade, trade-offs, riscos e atendimento aos RNFs |
+| [`docs/openapi.json`](docs/openapi.json) | Especificação OpenAPI 3 (Swagger) de todas as rotas da API, para importar no Postman/Insomnia |
 
 ## Stack
 
@@ -15,7 +16,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 |---|---|---|
 | Mobile (cidadão) | `mobile` | Kotlin + Jetpack Compose, testes JUnit |
 | Front (prefeitura) | `front` | React + Vite (TypeScript), por enquanto só esqueleto |
-| API | `api` | Node.js + Express + JWT, Prisma ORM, testes Jest + Supertest |
+| API | `api` | Node.js + Express + JWT, Prisma ORM, documentação **Swagger (OpenAPI 3)**, testes Jest + Supertest |
 | Banco | `db` | PostgreSQL + PostGIS |
 
 ## Rodar tudo com Docker Compose
@@ -31,6 +32,7 @@ docker compose ps           # os 4 serviços devem ficar "healthy"/"running"
 | Serviço | Endereço |
 |---|---|
 | API | http://localhost:3000/health |
+| Documentação da API (Swagger) | http://localhost:3000/docs |
 | Painel da prefeitura | http://localhost:5173 |
 | Download do APK | http://localhost:8081 |
 
@@ -68,6 +70,33 @@ npm test                    # testes de entidade, controle e fronteira (Supertes
 O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores (SD02), cadastrar outros administradores (SD17) e remover usuários (SD03).
 
 ## API
+
+### Documentação Swagger
+
+A API é documentada com **Swagger**, no padrão **OpenAPI 3.0**. Com a API rodando:
+
+| Endereço | O que é |
+|---|---|
+| http://localhost:3000/docs | **Swagger UI**: lista todas as rotas, com corpo, parâmetros e respostas, e permite testar pelo navegador |
+| http://localhost:3000/openapi.json | Especificação OpenAPI em JSON (a mesma de `docs/openapi.json`) |
+
+Cada rota aparece agrupada pela sua **fronteira** (F-USUÁRIO, F-ADMINISTRADOR, F-CIDADÃO, F-OCORRÊNCIA, F-MAPA) e cita o **diagrama de sequência** que implementa (SD01 a SD17), com as mensagens do diagrama na descrição.
+
+**Testar pelo Swagger:**
+
+1. Abra http://localhost:3000/docs.
+2. Em **F-USUÁRIO → POST /auth/login**, clique em **Try it out**, use um usuário do seed (o exemplo já vem preenchido com o cidadão) e clique em **Execute**.
+3. Copie o `accessToken` da resposta, clique em **Authorize** (cadeado no topo), cole o token e confirme.
+4. Agora as rotas protegidas podem ser executadas com esse usuário. Para testar como gestor, faça login com `gestor@sosmanaus.com` e o canal `PAINEL_PREFEITURA` e troque o token em **Authorize**.
+
+Como foi feito:
+
+- A especificação fica no código da API, em `backend/src/compartilhado/fronteira/documentacao/openapi.ts`, e a fronteira técnica `swagger.fronteira.ts` serve `/openapi.json` e `/docs`.
+- A página `/docs` carrega o Swagger UI do CDN jsDelivr, então o **navegador** precisa de internet. A API não ganhou nenhuma dependência nova.
+- O teste `documentacao.http.spec.ts` compara as rotas registradas no Express com as documentadas: **criar uma rota sem documentá-la (ou documentar uma rota que não existe) quebra o `npm test`**.
+- Depois de mudar o `openapi.ts`, rode `npm run docs:openapi` em `backend/` para atualizar o `docs/openapi.json`.
+
+### Rotas
 
 | Método | Rota | Corpo / cabeçalho | Respostas |
 |---|---|---|---|

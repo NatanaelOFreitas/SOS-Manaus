@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:seed": "prisma db seed",
     "test": "jest",
+    "docs:openapi": "ts-node --transpile-only scripts/gerar-openapi.ts",
     "test:cov": "jest --coverage"
   },
   "prisma": {
