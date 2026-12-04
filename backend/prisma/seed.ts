@@ -4,7 +4,10 @@ import * as bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
-  // UC17: provisiona a primeira conta administrativa fora da API; UC02 usa essa conta para cadastrar gestores.
+  // UC17 / SD17 – Cadastrar administrador: no SD17 quem cadastra um administrador é outro
+  // administrador logado. O PRIMEIRO administrador não tem quem o cadastre, então ele é
+  // provisionado aqui, a partir do .env. Depois disso, novos administradores entram pela
+  // rota POST /administradores (F-ADMINISTRADOR) e gestores por POST /gestores (SD02).
   const emailAdministrador = process.env.ADMIN_EMAIL?.trim().toLowerCase();
   const senhaAdministrador = process.env.ADMIN_PASSWORD;
   if (!emailAdministrador || !senhaAdministrador || senhaAdministrador.length < 12) {
@@ -22,6 +25,7 @@ async function main() {
     },
   });
 
+  // Contas de teste: um cidadão (E-CIDADÃO, SD04) e um gestor (E-GESTOR, SD02).
   const senhaHash = await bcrypt.hash('sos12345', 10);
 
   await prisma.usuario.upsert({

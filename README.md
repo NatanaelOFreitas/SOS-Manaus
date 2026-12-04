@@ -2,7 +2,7 @@
 
 Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e localização, e para gestores públicos acompanharem e resolverem essas ocorrências.
 
-**Etapa atual:** UC01 login, UC04 cadastro de cidadão e UC02 cadastro de gestor (restrito a administrador). O backend usa Express, Prisma e PostgreSQL; o login e os cadastros passam por um único controle.
+**Etapa atual:** a API cobre os 17 casos de uso dos diagramas em `docs/Diagramas`: usuários (UC01, UC02, UC03, UC04, UC07, UC17), ocorrências (UC05, UC08, UC09, UC12, UC13, UC14, UC15, UC16), avaliação (UC06), notificações (UC10) e mapa (UC11). O backend usa Express, Prisma e PostgreSQL/PostGIS, organizado em Fronteira → Controle → Entidade (F-USUÁRIO, F-ADMINISTRADOR, F-CIDADÃO, F-OCORRÊNCIA, F-MAPA e seus controles). A rastreabilidade diagrama → código está na seção 4.2 do `docs/ARQUITETURA.md`.
 
 | Documento | Conteúdo |
 |---|---|
@@ -65,16 +65,33 @@ npm test                    # testes de entidade, controle e fronteira (Supertes
 | Cidadão | cidadao@sosmanaus.com | sos12345 | ✅ entra | ❌ 403 |
 | Gestor | gestor@sosmanaus.com | sos12345 | ❌ 403 | ✅ entra |
 
-O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores.
+O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores (SD02), cadastrar outros administradores (SD17) e remover usuários (SD03).
 
 ## API
 
 | Método | Rota | Corpo / cabeçalho | Respostas |
 |---|---|---|---|
-| POST | `/auth/login` | `{ "email", "senha", "canal": "APP_CIDADAO" \| "PAINEL_PREFEITURA" }` | 200 token + usuário · 400 formato · 401 credenciais · 403 canal/conta inativa · 429 tentativas |
-| POST | `/auth/cidadaos` | `{ "nome", "email", "senha", "telefone?" }` | 201 usuário público · 400 formato · 409 e-mail cadastrado |
-| POST | `/auth/gestores` | Mesmo corpo + `Authorization: Bearer <token>` de administrador | 201 usuário público · 401 sem sessão · 403 sem perfil administrador · 409 e-mail cadastrado |
-| GET | `/auth/me` | `Authorization: Bearer <token>` | 200 usuário · 401 sessão inválida |
+| POST | `/auth/login` | `{ "email", "senha", "canal": "APP_CIDADAO" \| "PAINEL_PREFEITURA" }` | **SD01** · 200 token + usuário · 400 formato · 401 credenciais · 403 canal/conta inativa · 429 tentativas |
+| GET | `/auth/me` | `Authorization: Bearer <token>` | **SD01** (sessão) · 200 usuário · 401 sessão inválida |
+| DELETE | `/usuarios/:id?confirmacao=true` | Token de **administrador** | **SD03** · 200 removido (conta desativada) · 428 falta confirmar · 403 não é administrador · 404 não encontrado · 409 a própria conta |
+| POST | `/gestores` | `{ "nome", "email", "senha" }` + token de **administrador** | **SD02** · 201 cadastro realizado · 400 formato · 401 sem sessão · 403 não é administrador · 409 login já cadastrado |
+| POST | `/administradores` | `{ "nome", "email", "senha" }` + token de **administrador** | **SD17** · mesmas respostas do `/gestores` |
+| POST | `/cidadaos` | `{ "nome", "email", "senha", "telefone?" }` (público) | **SD04** · 201 cadastro realizado · 400 formato · 409 login já cadastrado · 422 telefone inválido |
+| PATCH | `/cidadaos/me` | `{ "nome?", "telefone?" }` + token de **cidadão** | **SD07** · 200 dados atualizados · 400 formato · 403 não é cidadão · 422 telefone inválido |
+| POST | `/ocorrencias` | `{ "foto": "data:image/jpeg;base64,...", "latitude", "longitude", "endereco?", "bairro?", "categoria", "descricao" }` + token de **cidadão** | **SD08** · 201 com o protocolo · 400 formato/foto · 409 ocorrência repetida (`protocoloExistente`) · 422 descrição/local |
+| GET | `/ocorrencias/minhas` | Token de **cidadão** | **SD05** · 200 lista do cidadão |
+| GET | `/ocorrencias/protocolo/:protocolo` | Token (cidadão: só as próprias) | **SD09** · 200 status + linha do tempo · 404 não encontrada |
+| GET | `/ocorrencias?categoria&status&bairro&latitude&longitude&raio&limite&pagina` | Token de **gestor/administrador** | **SD12** · 200 lista filtrada (RN07) · 400 filtro inválido |
+| GET | `/ocorrencias/busca?protocolo&categoria` | Token de **gestor/administrador** | **SD14** · 200 resultado da busca |
+| PATCH | `/ocorrencias/:id` | `{ "status?": "EA"\|"ED"\|"RS"\|"RU", "observacaoInterna?" }` + token de **gestor** | **SD13** · 200 atualizada · 409 transição fora do Diagrama de Estados |
+| DELETE | `/ocorrencias/:id?confirmacao=true` | Token de **administrador** | **SD16** · 200 removida (lógica) · 428 falta confirmar · 404 |
+| GET | `/painel` | Token de **gestor/administrador** | **SD15** · 200 totais por status e categoria + recentes |
+| POST | `/cidadaos/me/ocorrencias/:id/avaliacao` | `{ "satisfacao": true\|false, "comentario?" }` + token de **cidadão** (dono) | **SD06** · 201 avaliada · 400 formato · 404 não é sua · 409 ainda não Resolvida / já avaliada · 422 comentário > 500 |
+| POST | `/ocorrencias/protocolo/:protocolo/notificacoes` | Token de **cidadão** | **SD10** · 201 inscrito + notificação do status atual · 200 já recebia · 404 protocolo |
+| GET | `/notificacoes` | Token de **cidadão** | **SD10** · 200 notificações (mais recentes primeiro) |
+| PATCH | `/notificacoes/:id/lida` | Token de **cidadão** | **SD10** · 204 marcada · 404 |
+| GET | `/mapa?latitude&longitude&raio&categoria&status` | Token de **cidadão** | **SD11** · 200 `{ centro, raioMetros, marcadores }` · 400 parâmetros (raio até 20 km) |
+| GET | `/fotos/<arquivo>` | — | Foto da ocorrência |
 | GET | `/health` | — | 200 |
 
 ```powershell

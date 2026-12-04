@@ -2,7 +2,7 @@
   "name": "sos-manaus-backend",
   "version": "0.1.0",
   "private": true,
-  "description": "API do SOS Manaus com Express",
+  "description": "API do SOS Manaus com Express (Fronteira → Controle → Entidade, conforme docs/Diagramas)",
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env -r ts-node/register src/main.ts",
@@ -15,7 +15,7 @@
     "test:cov": "jest --coverage"
   },
   "prisma": {
-    "seed": "ts-node prisma/seed.ts"
+    "seed": "ts-node --transpile-only prisma/seed.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.10.0",
