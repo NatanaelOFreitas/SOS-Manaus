@@ -23,8 +23,9 @@ data class Credenciais(val email: String, val senha: String) {
     )
 
     companion object {
-        const val TAMANHO_MINIMO_SENHA = 8
-        private val REGEX_EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        /** Mesma regra da API (atributo `senha` de E-USUÁRIO): pelo menos 6 caracteres. */
+        const val TAMANHO_MINIMO_SENHA = 6
+        internal val REGEX_EMAIL = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     }
 }
 

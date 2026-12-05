@@ -72,6 +72,49 @@ class SessaoControleTest {
     }
 
     @Test
+    fun `token fica em memoria para o cliente HTTP`() = runTest {
+        val gateway = GatewayFalso().apply { respostaLogin = Result.success(SessaoAutenticada("tk", maria)) }
+        val controle = SessaoControle(gateway, ArmazenamentoFalso())
+        assertNull(controle.tokenAtual())
+
+        controle.entrar(Credenciais("cidadao@sosmanaus.com", "sos12345"))
+        assertEquals("tk", controle.tokenAtual())
+
+        controle.sair()
+        assertNull(controle.tokenAtual())
+    }
+
+    @Test
+    fun `sessao restaurada tambem disponibiliza o token`() = runTest {
+        val gateway = GatewayFalso().apply { respostaMe = Result.success(maria) }
+        val controle = SessaoControle(gateway, ArmazenamentoFalso(token = "abc"))
+        controle.restaurar()
+        assertEquals("abc", controle.tokenAtual())
+    }
+
+    @Test
+    fun `401 numa chamada autenticada encerra a sessao com aviso`() = runTest {
+        val gateway = GatewayFalso().apply { respostaLogin = Result.success(SessaoAutenticada("tk", maria)) }
+        val armazenamento = ArmazenamentoFalso()
+        val controle = SessaoControle(gateway, armazenamento)
+        controle.entrar(Credenciais("cidadao@sosmanaus.com", "sos12345"))
+
+        controle.expirar()
+
+        assertEquals(EstadoSessao.Deslogado, controle.estado.value)
+        assertNull(armazenamento.token)
+        assertEquals("Sua sessão expirou. Entre novamente.", controle.aviso.value)
+    }
+
+    @Test
+    fun `expirar sem sessao aberta nao faz nada`() = runTest {
+        val controle = SessaoControle(GatewayFalso(), ArmazenamentoFalso())
+        controle.restaurar()
+        controle.expirar()
+        assertNull(controle.aviso.value)
+    }
+
+    @Test
     fun `sair limpa o token`() = runTest {
         val armazenamento = ArmazenamentoFalso(token = "tk")
         val controle = SessaoControle(GatewayFalso(), armazenamento)

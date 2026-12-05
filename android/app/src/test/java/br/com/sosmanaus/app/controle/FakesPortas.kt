@@ -2,8 +2,10 @@ package br.com.sosmanaus.app.controle
 
 import br.com.sosmanaus.app.controle.portas.ArmazenamentoSessao
 import br.com.sosmanaus.app.controle.portas.AutenticacaoGateway
+import br.com.sosmanaus.app.controle.portas.CidadaoGateway
 import br.com.sosmanaus.app.controle.portas.SessaoAutenticada
 import br.com.sosmanaus.app.entidade.Credenciais
+import br.com.sosmanaus.app.entidade.NovoCidadao
 import br.com.sosmanaus.app.entidade.Usuario
 
 /**
@@ -32,5 +34,16 @@ class ArmazenamentoFalso(var token: String? = null) : ArmazenamentoSessao {
     }
     override suspend fun limpar() {
         token = null
+    }
+}
+
+/** Porta do C-CIDADÃO falsa: guarda o que seria enviado à API (SD04). */
+class CidadaoGatewayFalso : CidadaoGateway {
+    var resposta: Result<Usuario> = Result.failure(IllegalStateException("não configurado"))
+    val cadastros = mutableListOf<NovoCidadao>()
+
+    override suspend fun cadastrar(novo: NovoCidadao): Usuario {
+        cadastros += novo
+        return resposta.getOrElse { throw it }
     }
 }
