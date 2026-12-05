@@ -290,46 +290,78 @@ O app usa o `codigo` e a `message` sem precisar conhecer a regra.
 
 ### 5.1 Estrutura de pastas
 
+O app usa os mesmos nomes dos diagramas que a API: as telas são as fronteiras (F-*) dos VCPs, e os controles (C-*) coordenam cada caso de uso do ator Cidadão.
+
 ```
 android/app/src/main/java/br/com/sosmanaus/app/
 ├── MainActivity.kt                  ponto de entrada Android (aplica o tema e abre a navegação)
 ├── SosManausApplication.kt          AppContainer: liga portas às implementações
 ├── fronteira/
 │   ├── ui/
-│   │   ├── NavegacaoSosManaus.kt    escolhe a tela pelo estado da sessão
-│   │   ├── login/LoginScreen.kt     tela de login (ator: Cidadão)
-│   │   ├── home/HomeScreen.kt       tela provisória pós-login
+│   │   ├── NavegacaoSosManaus.kt    Deslogado → Login/Criar conta; Logado → app principal
+│   │   ├── login/LoginScreen.kt     F-USUÁRIO   → SD01 Login
+│   │   ├── cadastro/CadastroScreen.kt F-CIDADÃO → SD04 Cadastrar cidadão
+│   │   ├── principal/AppPrincipal.kt barra inferior: Início, Mapa, Registrar, Solicitações, Perfil
+│   │   ├── inicio/InicioScreen.kt   Tela Inicial do protótipo (atalhos para SD08, SD11, SD05)
+│   │   ├── perfil/PerfilScreen.kt   dados do cidadão e sair (SD07 na fase 3)
+│   │   ├── componentes/             cartão de acesso, campos, botões, aviso "em breve"
 │   │   └── tema/Tema.kt             cores do protótipo
 │   ├── api/
-│   │   ├── SosManausApi.kt          contrato HTTP (Retrofit) + DTOs JSON
-│   │   ├── ClienteHttp.kt           OkHttp/Retrofit, timeouts e log sem corpo
-│   │   └── AutenticacaoApiGateway.kt  implementa a porta; traduz HTTP ↔ entidade
+│   │   ├── SosManausApi.kt          contrato HTTP (Retrofit) + DTOs JSON (ver Swagger da API)
+│   │   ├── ClienteHttp.kt           OkHttp/Retrofit: anexa o token e detecta sessão expirada (401)
+│   │   ├── ChamadaApi.kt            traduz erros HTTP em FalhaApi (com o `codigo` da API)
+│   │   ├── AutenticacaoApiGateway.kt  porta de autenticação (SD01)
+│   │   └── CidadaoApiGateway.kt     porta do C-CIDADÃO (SD04)
 │   └── armazenamento/
 │       └── ArmazenamentoSessaoDataStore.kt  implementa a porta; guarda o token
 ├── controle/
-│   ├── LoginControle.kt             estado e eventos da tela de login (ViewModel)
-│   ├── SessaoControle.kt            casos de uso: entrar, restaurar sessão, sair
+│   ├── SessaoControle.kt            C-USUÁRIO no app: entrar (SD01), restaurar, sair, expirar
+│   ├── LoginControle.kt             estado da tela de login (ViewModel)
+│   ├── CidadaoControle.kt           C-CIDADÃO: processarCadastroCidadao (SD04)
+│   ├── CadastroControle.kt          estado da tela de cadastro (ViewModel)
 │   └── portas/
-│       ├── AutenticacaoGateway.kt   o que o controle precisa da API
-│       └── ArmazenamentoSessao.kt   o que o controle precisa do aparelho
+│       ├── AutenticacaoGateway.kt, ArmazenamentoSessao.kt
+│       ├── CidadaoGateway.kt        o que o C-CIDADÃO precisa da API
+│       └── FalhaApi.kt              falha de API já sem HTTP (tipo + codigo)
 └── entidade/
-    ├── Usuario.kt                   Usuario + Perfil
+    ├── Usuario.kt                   E-USUÁRIO + Perfil (tipoUsuario) + telefone de E-CIDADÃO
+    ├── NovoCidadao.kt               E-CIDADÃO no cadastro: regras de nome, e-mail, senha e telefone
     ├── Credenciais.kt               e-mail/senha + regras de validação e normalização
     └── EstadoSessao.kt              Carregando | Deslogado | Logado(usuario)
 ```
+
+**Rastreabilidade no app (diagrama → código):**
+
+| UC | Diagrama | Fronteira (tela) | Controle | Entidade | Rota da API |
+|---|---|---|---|---|---|
+| UC01 Login | SD01 / VCP01 | `LoginScreen` | `LoginControle` → `SessaoControle.entrar` | `Credenciais`, `Usuario` | `POST /auth/login`, `GET /auth/me` |
+| UC04 Cadastrar cidadão | SD04 / VCP04 | `CadastroScreen` (aba "Criar conta") | `CadastroControle` → `CidadaoControle.processarCadastroCidadao` | `NovoCidadao` (E-CIDADÃO) | `POST /cidadaos` |
+
+Os demais casos de uso do cidadão (UC05, UC06, UC07, UC08, UC09, UC10, UC11) entram nas fases 2 e 3 do app.
+
+**Decisões do app:**
+
+- **Token em toda chamada.** O `ClienteHttp` pede o token ao `SessaoControle` e o anexa como `Authorization: Bearer`. Se uma rota autenticada responder **401** (token vencido ou conta removida no SD03), a sessão é encerrada e o login mostra "Sua sessão expirou".
+- **Erros com `codigo`.** A API devolve o código do erro de domínio (por exemplo `EMAIL_JA_CADASTRADO`); a fronteira o entrega ao controle dentro de `FalhaApi`, e o controle decide sem depender do texto da mensagem. No cadastro, o login repetido (SD04 `bloqueiaContaRepetida()`) vira erro no campo de e-mail.
+- **Mesmas regras da API.** Senha com pelo menos 6 caracteres e telefone com 10 a 13 dígitos são conferidos no app (entidade) e de novo na API.
+- **Cadastro já entra no app.** Depois do 201 do SD04, o controle faz o SD01 com o mesmo e-mail e senha.
 
 ### 5.2 Classe por classe
 
 | Classe | Camada | Responsabilidade | Não pode... |
 |---|---|---|---|
-| `LoginScreen` | Fronteira (UI) | Desenhar o card do protótipo e repassar eventos (digitar, Entrar, Criar conta) | ...validar, chamar a API ou guardar token |
-| `NavegacaoSosManaus` | Fronteira (UI) | Observar `SessaoControle.estado` e mostrar Login ou Início | ...decidir se a sessão é válida |
+| `LoginScreen`, `CadastroScreen` | Fronteira (UI) | Desenhar o card do protótipo e repassar eventos (digitar, Entrar, Criar conta) | ...validar, chamar a API ou guardar token |
+| `NavegacaoSosManaus`, `AppPrincipal` | Fronteira (UI) | Observar `SessaoControle.estado`, alternar Login/Criar conta e montar a barra inferior | ...decidir se a sessão é válida |
+| `CidadaoApiGateway` | Fronteira (sistema externo) | Converter `NovoCidadao` → JSON e HTTP → `FalhaApi` (via `chamarApi`) | ...ter regra de negócio |
 | `AutenticacaoApiGateway` | Fronteira (sistema externo) | Converter `Credenciais` → `LoginRequest`, JSON → `Usuario` e HTTP 401/403/429/IOException → `FalhaAutenticacao` | ...ter regra de negócio |
 | `ArmazenamentoSessaoDataStore` | Fronteira (aparelho) | Ler, gravar e apagar o token no DataStore | — |
 | `LoginControle` | Controle | Manter o `LoginUiState`, validar com `Credenciais.validar()` e pedir login ao `SessaoControle` | ...importar Compose, Retrofit ou DataStore |
-| `SessaoControle` | Controle | Fluxo de sessão: autentica pela porta, salva o token, publica `EstadoSessao`, restaura (apaga token vencido, mantém se for só falta de internet) e sai | ...saber que existe HTTP |
+| `SessaoControle` | Controle | Fluxo de sessão: autentica pela porta, salva o token, publica `EstadoSessao`, restaura (apaga token vencido, mantém se for só falta de internet), sai e expira a sessão no 401 | ...saber que existe HTTP |
+| `CidadaoControle` (C-CIDADÃO) | Controle | SD04: valida com `NovoCidadao`, cadastra pela porta, traduz `EMAIL_JA_CADASTRADO` em erro de campo e abre a sessão | ...importar Compose ou Retrofit |
+| `CadastroControle` | Controle | Manter o `CadastroUiState` da tela de cadastro | ...ter regra de negócio |
 | `AutenticacaoGateway`, `ArmazenamentoSessao` | Controle (portas) | Contratos que a fronteira implementa | — |
 | `Credenciais` | Entidade | Regras: e-mail obrigatório e válido, senha ≥ 6, normalização | ...depender do Android |
+| `NovoCidadao` (E-CIDADÃO) | Entidade | Regras do cadastro: nome, e-mail, senha (≥ 6), confirmação e telefone com DDD | ...depender do Android |
 | `Usuario`, `Perfil`, `EstadoSessao` | Entidade | Dados do domínio | ...depender do Android |
 
 > `LoginControle` estende `ViewModel` apenas para sobreviver à rotação da tela. Ele não importa nada de Compose.
@@ -436,8 +468,8 @@ A separação em camadas é o que permite testar cada parte isolada:
 
 | Camada | API (Jest) | App (JUnit) | O que é substituído |
 |---|---|---|---|
-| Entidade | `usuario.spec.ts` (E-USUÁRIO e especializações), `ocorrencia.spec.ts` (E-OCORRÊNCIA e todas as setas do Diagrama de Estados), `fase4.spec.ts` (E-AVALIAÇÃO, E-NOTIFICAÇÃO, acessarMapa) | `CredenciaisTest.kt` | Nada: regras puras |
-| Controle | `usuario.controle.spec.ts`, `administrador.controle.spec.ts`, `cidadao.controle.spec.ts`, `ocorrencia.controle.spec.ts` (um bloco por SD), `fase4.controle.spec.ts` (SD06, SD10, SD11) | `SessaoControleTest.kt`, `LoginControleTest.kt` | Portas trocadas por implementações falsas em memória |
+| Entidade | `usuario.spec.ts` (E-USUÁRIO e especializações), `ocorrencia.spec.ts` (E-OCORRÊNCIA e todas as setas do Diagrama de Estados), `fase4.spec.ts` (E-AVALIAÇÃO, E-NOTIFICAÇÃO, acessarMapa) | `CredenciaisTest.kt`, `NovoCidadaoTest.kt` | Nada: regras puras |
+| Controle | `usuario.controle.spec.ts`, `administrador.controle.spec.ts`, `cidadao.controle.spec.ts`, `ocorrencia.controle.spec.ts` (um bloco por SD), `fase4.controle.spec.ts` (SD06, SD10, SD11) | `SessaoControleTest.kt`, `LoginControleTest.kt`, `CidadaoControleTest.kt`, `CadastroControleTest.kt` | Portas trocadas por implementações falsas em memória |
 | Fronteira | `usuarios.http.spec.ts`, `ocorrencias.http.spec.ts`, `fase4.http.spec.ts` (Supertest, HTTP real) | — (testes de UI ficam para depois) | Só o banco (repositório em memória) |
 
 Comandos: `npm test` em `backend/`; `gradlew test` em `android/`. O build do container `mobile` também roda os testes JUnit e **falha se algum teste quebrar**.
