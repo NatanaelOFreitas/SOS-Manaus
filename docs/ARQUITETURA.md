@@ -2,7 +2,7 @@
 
 > A API implementa **todos os 17 casos de uso** do Diagrama de Casos de Uso, organizados conforme os diagramas em `docs/Diagramas` (ver seção 4.2): **usuários** (UC01, UC02, UC03, UC04, UC07, UC17), **ocorrências** (UC05, UC08, UC09, UC12, UC13, UC14, UC15, UC16), **avaliação** (UC06), **notificações** (UC10) e **mapa** (UC11).
 > A seção de perfis do documento de requisitos descreve cidadão e gestor; os diagramas também modelam administrador como ator. A API inclui esse perfil para aplicar a autorização exigida em UC02.
-> O painel da prefeitura existe como container, mas ainda é um esqueleto.
+> O painel da prefeitura (React) tem login, cadastro com recusa do cidadão e as telas do **Gestor Público** (UC12, UC13, UC14, UC15) e do **Administrador** (UC02, UC03, UC16, UC17), descritas na seção 9. Com o app Android (ator Cidadão), os 17 casos de uso estão implementados de ponta a ponta.
 
 **Sumário**
 
@@ -14,6 +14,7 @@
 6. [O caso de uso "Fazer login" atravessando as camadas](#6-o-caso-de-uso-fazer-login-atravessando-as-camadas)
 7. [Testes por camada](#7-testes-por-camada)
 8. [Como criar um novo caso de uso seguindo o padrão](#8-como-criar-um-novo-caso-de-uso-seguindo-o-padrão)
+9. [BCE no painel web (React)](#9-bce-no-painel-web-react)
 
 A avaliação das decisões arquiteturais está em [`AVALIACAO-DECISOES.md`](AVALIACAO-DECISOES.md).
 
@@ -224,9 +225,9 @@ backend/src/
 | UC | Diagrama | Rota (fronteira) | Controle e método | Entidades e métodos |
 |---|---|---|---|---|
 | UC01 Login | SD01 / VCP01 | `POST /auth/login`, `GET /auth/me` (F-USUÁRIO) | `UsuarioControle.inserirDadosLogin` (1.1) | `E-USUÁRIO.garantirAcessoAo` (1.1.2 acesso / 1.1.3 acessoNegado) |
-| UC03 Remover usuário | SD03 / VCP03 | `DELETE /usuarios/:id?confirmacao=true` (F-USUÁRIO) | `UsuarioControle.deletarUsuario` (1.1 → 1.1.1 solicitarDelete → 1.1.1.1 confirmarDelete) | `E-USUÁRIO.removerUsuario` (1.1.1.1.1): **desativa** a conta |
+| UC03 Remover usuário | SD03 / VCP03 | `GET /usuarios` (buscarUsuario, lista do administrador) e `DELETE /usuarios/:id?confirmacao=true` (F-USUÁRIO) | `UsuarioControle.buscarUsuarios` e `UsuarioControle.deletarUsuario` (1.1 → 1.1.1 solicitarDelete → 1.1.1.1 confirmarDelete) | `E-USUÁRIO.removerUsuario` (1.1.1.1.1): **desativa** a conta |
 | UC02 Cadastrar gestor | SD02 / VCP02 | `POST /gestores` (F-ADMINISTRADOR) | `AdministradorControle.processaCadastroGestor` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida` (1.1.1.1.1), `E-GESTOR.registrarContaGestor` (1.1.1.1.2.1) |
-| UC17 Cadastrar administrador | SD17 / VCP17 | `POST /administradores` (F-ADMINISTRADOR) | `AdministradorControle.processaCadastroAdministrador` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida`, `E-ADMINISTRADOR.registrarContaAdministrador` (1.1.1.1.2.1) |
+| UC17 Cadastrar administrador | SD17 / VCP17 | `POST /administradores` e, na tela de cadastro do painel, `POST /auth/cadastro-painel` (F-ADMINISTRADOR) | `AdministradorControle.processaCadastroAdministrador` (1.1) e `processaAutoCadastroPainel` | `E-USUÁRIO.bloqueiaContaRepetida`, `E-ADMINISTRADOR.registrarContaAdministrador` (1.1.1.1.2.1) |
 | UC04 Cadastrar cidadão | SD04 / VCP04 | `POST /cidadaos` (F-CIDADÃO) | `CidadaoControle.processarCadastroCidadao` (1.1) | `E-USUÁRIO.bloqueiaContaRepetida`, `E-CIDADÃO.registrarContaCidadao` (1.1.1.1.2.1) |
 | UC07 Editar informações | SD07 / VCP07 | `PATCH /cidadaos/me` (F-CIDADÃO) | `CidadaoControle.editarInformacao` (1.1) | `E-USUÁRIO.editarUsuario` (1.1.1), `E-CIDADÃO.editarInformacao(telefone)` (1.1.1.1) |
 | UC08 Registrar ocorrência | SD08 / VCP08 | `POST /ocorrencias` (F-OCORRÊNCIA) | `OcorrenciaControle.processaRegistroOcorrencia` (1.1) | `getListaLocalCategoriaDescricaoOcorrencias` (1.1.1.1, repositório), `E-OCORRÊNCIA.bloqueiaOcorrenciaRepetida` (1.1.1.2), `E-OCORRÊNCIA.registrarOcorrencia` (1.1.1.3) |
@@ -249,6 +250,9 @@ backend/src/
 - **Remoção lógica (SD03).** `removerUsuario()` marca a conta como inativa: ela não faz mais login, suas sessões abertas caem na hora e o histórico de ocorrências é preservado. O login continua reservado.
 - **Confirmação (SD03 1.1.1 / 1.1.1.1).** Sem `?confirmacao=true` a API responde **428** (`CONFIRMACAO_NECESSARIA`), que é o `solicitarDelete`; com a confirmação, executa o `confirmarDelete`.
 - **Primeiro administrador (SD17).** No diagrama, um administrador cadastra outro; o primeiro é provisionado pelo seed (`ADMIN_EMAIL`/`ADMIN_PASSWORD` no `.env`).
+- **Cadastro pela tela do painel (SD17 sem administrador logado).** `POST /auth/cadastro-painel` recebe o `perfil` escolhido na tela. A regra fica na entidade (`Usuario.garantirAutoCadastroNoCanal` + `PERFIS_COM_AUTOCADASTRO_POR_CANAL`): no painel só o **administrador** se cadastra sozinho; o **cidadão** recebe 403 `CADASTRO_NAO_PERMITIDO_NO_CANAL` com a mensagem para usar o app (o cadastro dele é o SD04), e o **gestor** recebe a mesma recusa, porque quem o cadastra é o administrador (SD02). O administrador precisa do **código de acesso da prefeitura** (`ADMIN_CODIGO_CADASTRO`): sem ele, qualquer pessoa na internet poderia virar administrador. Com o código certo, segue o fluxo do SD17 (`bloqueiaContaRepetida` → `registrarContaAdministrador`) e a resposta já traz o token, como o login (`acesso()`). Sem o código configurado, o autocadastro fica desligado.
+- **Cidadão no login do painel (SD01 1.1.3).** `CanalNaoPermitidoErro` agora recebe o perfil: para o cidadão no canal `PAINEL_PREFEITURA`, a mensagem diz para usar o aplicativo; o painel mostra essa mensagem com o link de download do APK.
+- **Lista de usuários (SD03, `buscarUsuario()` do VCP03).** Antes de `deletarLoginSenha`, o administrador precisa achar a conta: `GET /usuarios` lista só contas **ativas** (busca por nome/e-mail e filtro por perfil, mais novas primeiro). Só o administrador pode listar.
 - **Generalização numa tabela só.** E-CIDADÃO, E-GESTOR e E-ADMINISTRADOR ficam na tabela `usuarios`, diferenciados pela coluna `perfil` (tipoUsuario); `telefone` só é aceito para cidadão.
 
 **Decisões de implementação das ocorrências:**
@@ -539,3 +543,62 @@ Exemplo: **UC08 – Registrar ocorrência**.
 **App**: `entidade/Ocorrencia.kt` → `controle/RegistrarOcorrenciaControle.kt` + porta `OcorrenciaGateway` → `fronteira/ui/registrar/RegistrarScreen.kt` + `fronteira/api/OcorrenciaApiGateway.kt` → ligação no `AppContainer`.
 
 Se uma classe não se encaixa claramente em fronteira, controle ou entidade, é sinal de que ela está fazendo coisas demais.
+
+---
+
+## 9. BCE no painel web (React)
+
+O painel (`frontend/`) segue as mesmas três camadas. Ele não instala biblioteca nova: navegação por `#/rota`, ícones em SVG próprios e CSS com as cores do app (`fronteira/estilos.css` usa a paleta de `Tema.kt`).
+
+```
+frontend/src/
+├── entidade/            E-USUÁRIO e E-OCORRÊNCIA do lado do painel
+│   ├── Usuario.ts       Perfil, podeUsarPainel (SD01), validarCredenciais, validarNovaConta (SD02/SD17)
+│   ├── Ocorrencia.ts    Categoria, StatusOcorrencia (Diagrama de Estados), cores, pareceProtocolo (SD14)
+│   └── datas.ts, StatusApi.ts
+├── controle/            um hook por caso de uso (equivalem aos C-* e aos ViewModels do app)
+│   ├── SessaoControle.tsx      SD01: guarda o token, restaura com GET /auth/me, sai no 401
+│   ├── useLoginControle.ts     SD01: 1.1 inserirDadosLogin → 1.1.2 acesso / 1.1.3 acessoNegado (cidadão → "use o app")
+│   ├── useCadastroControle.ts  cadastro do painel: cidadão e gestor recusados; administrador = SD17 + código
+│   ├── useUsuariosControle.ts  SD03: buscarUsuario → solicitarDelete → confirmarDelete → mensagemDelete
+│   ├── useNovaContaControle.ts SD02 (POST /gestores) e SD17 (POST /administradores)
+│   ├── useLocalizarOcorrencias.ts SD12 (filtros da RN07) e SD14 (protocolo): usado pelo gestor e pelo administrador
+│   ├── useOcorrenciasControle.ts  administrador: localizar + SD16 solicitaDelete → confirmarDelete
+│   ├── usePainelPrincipalControle.ts SD15: GET /painel + as 100 mais recentes para o mapa
+│   └── useDetalheOcorrenciaControle.ts abre pelo protocolo (SD14) e faz o SD13 (PATCH /ocorrencias/:id)
+└── fronteira/
+    ├── api/ClienteApi.ts       FRONTEIRA com a API: único arquivo que conhece URL, cabeçalho e JSON
+    ├── App.tsx                 decide a tela pela sessão: login/cadastro, administrador ou gestor
+    ├── autenticacao/           LoginTela, CadastroTela, UseOAplicativo (recusa do cidadão), LayoutAcesso
+    ├── administrador/          PainelAdministrador, UsuariosTela, NovaContaModal, OcorrenciasTela
+    ├── gestor/                 PainelGestor, PainelPrincipalTela (SD15), ListaOcorrenciasTela (SD12/SD14),
+    │                           DetalheOcorrenciaTela (SD13)
+    ├── mapa/MapaOsm.tsx        mapa OpenStreetMap feito no painel (tiles + projeção Web Mercator, sem biblioteca)
+    └── componentes/            Botao, Campo, Modal, Toast, selos, ícones, casca com menu lateral
+```
+
+**Rastreabilidade no painel:**
+
+| UC | Diagrama | Tela (fronteira) | Controle | Rota da API |
+|---|---|---|---|---|
+| UC01 Login | SD01 | `LoginTela` | `useLoginControle`, `SessaoControle` | `POST /auth/login` (canal `PAINEL_PREFEITURA`), `GET /auth/me` |
+| — Recusa do cidadão | SD01 1.1.3 / UC04 é do app | `UseOAplicativo` (no login e no cadastro) | `useLoginControle` (`CANAL_NAO_PERMITIDO`), `useCadastroControle` | `POST /auth/login`, `POST /auth/cadastro-painel` |
+| UC17 Cadastrar administrador | SD17 | `CadastroTela` (autocadastro) e `NovaContaModal` (pelo administrador) | `useCadastroControle`, `useNovaContaControle` | `POST /auth/cadastro-painel`, `POST /administradores` |
+| UC02 Cadastrar gestor | SD02 | `NovaContaModal` ("Novo gestor") | `useNovaContaControle` | `POST /gestores` |
+| UC03 Remover usuário | SD03 | `UsuariosTela` + janela de confirmação | `useUsuariosControle` | `GET /usuarios`, `DELETE /usuarios/:id?confirmacao=true` |
+| UC15 Acessar painel principal | SD15 | `PainelPrincipalTela` (totais, mapa, recentes, por categoria) | `usePainelPrincipalControle` | `GET /painel` (+ `GET /ocorrencias?limite=100` para o mapa) |
+| UC12 Visualizar ocorrências Prefeitura | SD12 | `ListaOcorrenciasTela` (tabela + filtros) | `useLocalizarOcorrencias` | `GET /ocorrencias?categoria&status&bairro` |
+| UC14 Buscar protocolo | SD14 | busca da `ListaOcorrenciasTela`; abertura dos detalhes | `useLocalizarOcorrencias`, `useDetalheOcorrenciaControle` | `GET /ocorrencias/busca?protocolo` |
+| UC13 Atualizar ocorrência | SD13 (extend do UC12) | `DetalheOcorrenciaTela` ("Atualizar ocorrência") | `useDetalheOcorrenciaControle` | `PATCH /ocorrencias/:id` |
+| UC16 Remover ocorrências | SD16 (+ SD12/SD14 para localizar) | `OcorrenciasTela` + janela de confirmação | `useOcorrenciasControle` | `GET /ocorrencias`, `GET /ocorrencias/busca`, `DELETE /ocorrencias/:id?confirmacao=true` |
+
+**Decisões do painel:**
+
+- **Para onde cada perfil vai.** Depois do `acesso()`, o `App` olha o `perfil`: administrador → painel do administrador; gestor → painel do gestor. O cidadão nunca fica logado no painel: a API recusa e a tela mostra "Cidadão, use o aplicativo", com o link do APK (`VITE_APP_URL`, padrão `http://localhost:8081`).
+- **Cadastro em dois passos.** Primeiro a pessoa diz quem é. "Sou cidadão" mostra a recusa na hora, sem pedir dados à toa; "Sou gestor público" explica que a conta é criada pelo administrador; "Sou administrador" abre o formulário com o código de acesso.
+- **Confirmação antes de remover (SD03 e SD16).** O botão "Remover" só abre a janela (`solicitarDelete`); a chamada com `?confirmacao=true` é feita no botão vermelho (`confirmarDelete`), e o aviso verde é a `mensagemDelete()`. O administrador não consegue remover a própria conta (o botão fica desativado e a API também recusa).
+- **Status pelo Diagrama de Estados (SD13).** A tela de detalhes não oferece uma lista livre de status: mostra só as setas que saem do status atual, com o nome do diagrama (RC→EA "Analisar queixa", EA→ED "Informações válidas", EA→RU "Informações inválidas", ED→RS "Concluir"). RS e RU são finais e a tela avisa isso. A API confere a mesma regra (409 `TRANSICAO_STATUS_INVALIDA`); se isso acontecer (outro gestor mudou antes), a tela recarrega a ocorrência.
+- **"Setor responsável" do protótipo = observação interna.** O protótipo pedia um campo "Setor responsável"; o Diagrama de Classes de Entidades tem o atributo `observacaoInterna` de E-OCORRÊNCIA, que só a prefeitura vê (RN06). O painel usa esse campo para o setor, equipe e prazo, sem criar um atributo fora do diagrama.
+- **Mapa do painel.** O gestor não é o ator do SD11 na API (é o Cidadão), então o mapa do painel principal usa as ocorrências da lista do SD12 (as 100 mais recentes). O mapa é OpenStreetMap, como no app, desenhado pelo próprio painel para não depender de biblioteca.
+- **Detalhes pelo endereço.** Cada ocorrência abre em `#/ocorrencias/<protocolo>`: dá para recarregar a página ou mandar o link para outro gestor. A tela carrega pelo SD14 (busca por protocolo).
+- **Sessão.** O token fica no `localStorage` para sobreviver ao F5. Qualquer 401 (token vencido ou conta removida no SD03) fecha a sessão e volta ao login com aviso.

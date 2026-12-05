@@ -34,6 +34,7 @@ describe('Fronteiras HTTP de usuários', () => {
       fotos: new ArmazenadorFotosFalso(),
       notificacoes: new NotificacaoRepositorioEmMemoria(ocorrencias),
       notificador: new NotificadorFalso(),
+      codigoCadastroAdministrador: 'codigo-prefeitura',
     });
   });
 
@@ -136,6 +137,43 @@ describe('Fronteiras HTTP de usuários', () => {
 
       const tokenGestor = await tokenDe('gestor@sosmanaus.com');
       await request(app).patch('/cidadaos/me').set('Authorization', `Bearer ${tokenGestor}`).send({ nome: 'X' }).expect(403);
+    });
+  });
+
+  describe('Painel web – login e cadastro com recusa do cidadão', () => {
+    const cadastro = (perfil: string, extra: object = {}) =>
+      request(app)
+        .post('/auth/cadastro-painel')
+        .send({ nome: 'Carlos', email: 'carlos@manaus.am.gov.br', senha: 'senha123', perfil, codigoAcesso: 'codigo-prefeitura', ...extra });
+
+    it('login de cidadão no painel: 403 mandando usar o app', async () => {
+      const res = await login('cidadao@sosmanaus.com', 'PAINEL_PREFEITURA').expect(403);
+      expect(res.body.codigo).toBe('CANAL_NAO_PERMITIDO');
+      expect(res.body.message).toContain('aplicativo');
+    });
+
+    it('cadastro: cidadão e gestor recusados (403); administrador entra direto (201 com token)', async () => {
+      expect((await cadastro('CIDADAO').expect(403)).body.codigo).toBe('CADASTRO_NAO_PERMITIDO_NO_CANAL');
+      expect((await cadastro('GESTOR').expect(403)).body.codigo).toBe('CADASTRO_NAO_PERMITIDO_NO_CANAL');
+      const res = await cadastro('ADMINISTRADOR').expect(201);
+      expect(res.body.usuario).toMatchObject({ email: 'carlos@manaus.am.gov.br', perfil: 'ADMINISTRADOR' });
+      await request(app).get('/auth/me').set('Authorization', `Bearer ${res.body.accessToken}`).expect(200);
+    });
+
+    it('cadastro de administrador: 403 código errado, 409 e-mail repetido, 400 sem perfil', async () => {
+      expect((await cadastro('ADMINISTRADOR', { codigoAcesso: 'x' }).expect(403)).body.codigo).toBe('CODIGO_CADASTRO_INVALIDO');
+      await cadastro('ADMINISTRADOR', { email: 'gestor@sosmanaus.com' }).expect(409);
+      await request(app).post('/auth/cadastro-painel').send({ nome: 'X', email: 'x@x.com', senha: 'senha123' }).expect(400);
+    });
+
+    it('GET /usuarios: administrador lista e filtra; gestor recebe 403', async () => {
+      const token = await tokenDe('admin@sosmanaus.com');
+      const res = await request(app).get('/usuarios?perfil=GESTOR').set('Authorization', `Bearer ${token}`).expect(200);
+      expect(res.body.map((u: { id: string }) => u.id)).toEqual(['g1']);
+      expect(res.body[0].criadoEm).toBeDefined();
+      await request(app).get('/usuarios?perfil=XYZ').set('Authorization', `Bearer ${token}`).expect(400);
+      const tokenGestor = await tokenDe('gestor@sosmanaus.com');
+      await request(app).get('/usuarios').set('Authorization', `Bearer ${tokenGestor}`).expect(403);
     });
   });
 });

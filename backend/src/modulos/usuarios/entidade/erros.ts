@@ -1,5 +1,5 @@
 import { ErroDominio } from '../../../compartilhado/entidade/erro-dominio';
-import { Canal } from './perfil';
+import { Canal, Perfil } from './perfil';
 
 /**
  * Erros de regra de negócio das entidades de usuário.
@@ -23,14 +23,48 @@ export class UsuarioInativoErro extends ErroDominio {
   }
 }
 
-/** SD01 1.1.3: o perfil (tipoUsuario) não pode usar o canal escolhido. */
+/**
+ * SD01 1.1.3: o perfil (tipoUsuario) não pode usar o canal escolhido.
+ * No painel, o cidadão recebe uma mensagem própria mandando-o para o app.
+ */
 export class CanalNaoPermitidoErro extends ErroDominio {
   readonly codigo = 'CANAL_NAO_PERMITIDO';
-  constructor(canal: Canal) {
+  constructor(canal: Canal, perfil?: Perfil) {
     super(
       canal === Canal.APP_CIDADAO
         ? 'Esta conta não é de cidadão. Acesse pelo painel da prefeitura.'
-        : 'Esta conta não tem acesso ao painel da prefeitura.',
+        : perfil === Perfil.CIDADAO
+          ? 'Esta é uma conta de cidadão. Use o aplicativo SOS Manaus no celular para registrar e acompanhar ocorrências.'
+          : 'Esta conta não tem acesso ao painel da prefeitura.',
+    );
+  }
+}
+
+/**
+ * Tela de cadastro do painel (SD17, autocadastro): o perfil escolhido não pode
+ * se cadastrar sozinho por ali (ver PERFIS_COM_AUTOCADASTRO_POR_CANAL).
+ */
+export class CadastroNaoPermitidoNoCanalErro extends ErroDominio {
+  readonly codigo = 'CADASTRO_NAO_PERMITIDO_NO_CANAL';
+  constructor(perfil: Perfil) {
+    super(
+      perfil === Perfil.CIDADAO
+        ? 'Cidadãos se cadastram pelo aplicativo SOS Manaus. Baixe o app no celular para registrar ocorrências.'
+        : perfil === Perfil.GESTOR
+          ? 'Contas de gestor são criadas por um administrador. Peça o seu acesso ao administrador do sistema.'
+          : 'Este tipo de conta não pode ser criado aqui.',
+    );
+  }
+}
+
+/** SD17 (autocadastro pelo painel): o código de acesso da prefeitura não confere ou não foi configurado. */
+export class CodigoCadastroInvalidoErro extends ErroDominio {
+  readonly codigo = 'CODIGO_CADASTRO_INVALIDO';
+  constructor(configurado = true) {
+    super(
+      configurado
+        ? 'Código de acesso da prefeitura inválido.'
+        : 'O cadastro de administradores pelo painel está desativado. Peça a um administrador para cadastrar você.',
     );
   }
 }

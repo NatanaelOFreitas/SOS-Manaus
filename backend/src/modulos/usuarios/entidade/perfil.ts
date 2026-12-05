@@ -28,3 +28,19 @@ export const PERFIS_PERMITIDOS_POR_CANAL: Readonly<Record<Canal, readonly Perfil
   [Canal.APP_CIDADAO]: [Perfil.CIDADAO],
   [Canal.PAINEL_PREFEITURA]: [Perfil.GESTOR, Perfil.ADMINISTRADOR],
 };
+
+/**
+ * Cadastro feito pela própria pessoa, em cada canal (tela de cadastro do app e do painel).
+ *
+ * - App: só cidadão (UC04 / SD04).
+ * - Painel: só administrador (UC17 / SD17, autocadastro com o código de acesso da prefeitura).
+ *   O cidadão é mandado para o app, e o gestor é cadastrado por um administrador (UC02 / SD02).
+ */
+export const PERFIS_COM_AUTOCADASTRO_POR_CANAL: Readonly<Record<Canal, readonly Perfil[]>> = {
+  [Canal.APP_CIDADAO]: [Perfil.CIDADAO],
+  [Canal.PAINEL_PREFEITURA]: [Perfil.ADMINISTRADOR],
+};
+
+export function ehPerfil(valor: unknown): valor is Perfil {
+  return typeof valor === 'string' && (Object.values(Perfil) as string[]).includes(valor);
+}

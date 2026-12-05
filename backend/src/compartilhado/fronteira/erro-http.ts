@@ -10,6 +10,8 @@ const statusPorCodigo: Record<string, number> = {
   SESSAO_INVALIDA: 401, // SD01: sessão ausente, vencida ou de conta removida
   USUARIO_INATIVO: 403, // SD01 1.1.3 acessoNegado() para conta removida no SD03
   CANAL_NAO_PERMITIDO: 403, // SD01 1.1.3 acessoNegado() para tipoUsuario fora do canal
+  CADASTRO_NAO_PERMITIDO_NO_CANAL: 403, // cadastro do painel: cidadão (vai para o app) ou gestor (SD02)
+  CODIGO_CADASTRO_INVALIDO: 403, // SD17 pelo painel: código de acesso da prefeitura errado/desligado
   APENAS_ADMINISTRADOR: 403, // SD02, SD03 e SD17: ator Administrador
   APENAS_CIDADAO: 403, // SD07: ator Cidadão
   USUARIO_NAO_ENCONTRADO: 404, // SD03 1.1 deletarUsuario(login) / SD07

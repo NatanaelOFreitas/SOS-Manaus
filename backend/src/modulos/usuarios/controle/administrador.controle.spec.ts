@@ -1,6 +1,11 @@
-import { ApenasAdministradorErro, EmailJaCadastradoErro } from '../entidade/erros';
+import {
+  ApenasAdministradorErro,
+  CadastroNaoPermitidoNoCanalErro,
+  CodigoCadastroInvalidoErro,
+  EmailJaCadastradoErro,
+} from '../entidade/erros';
 import { Perfil } from '../entidade/perfil';
-import { CifradorFalso } from '../testes/portas-falsas';
+import { CifradorFalso, EmissorFalso } from '../testes/portas-falsas';
 import { UsuarioRepositorioEmMemoria } from '../testes/usuario-repositorio-em-memoria';
 import { AdministradorControle } from './administrador.controle';
 
@@ -41,5 +46,43 @@ describe('C-ADMINISTRADOR', () => {
   it('SD02/SD17: só o ator Administrador cadastra', async () => {
     await expect(controle.processaCadastroGestor({ ...novo, idSolicitante: 'g1' })).rejects.toBeInstanceOf(ApenasAdministradorErro);
     await expect(controle.processaCadastroAdministrador({ ...novo, idSolicitante: 'g1' })).rejects.toBeInstanceOf(ApenasAdministradorErro);
+  });
+
+  describe('Tela de cadastro do painel (SD17 pelo próprio administrador)', () => {
+    const comCodigo = () => new AdministradorControle(repo, new CifradorFalso(), new EmissorFalso(), 'codigo-prefeitura');
+    const pedido = { ...novo, perfil: Perfil.ADMINISTRADOR, codigoAcesso: 'codigo-prefeitura' };
+
+    it('administrador com o código: cria a conta e já abre a sessão', async () => {
+      const sessao = await comCodigo().processaAutoCadastroPainel(pedido);
+      expect(sessao.usuario).toMatchObject({ email: 'carlos@prefeitura.com', perfil: Perfil.ADMINISTRADOR });
+      expect(sessao.accessToken).toBe(`token:${sessao.usuario.id}:ADMINISTRADOR`);
+    });
+
+    it('cidadão e gestor são recusados (cidadão usa o app; gestor é cadastrado no SD02)', async () => {
+      await expect(comCodigo().processaAutoCadastroPainel({ ...pedido, perfil: Perfil.CIDADAO })).rejects.toBeInstanceOf(
+        CadastroNaoPermitidoNoCanalErro,
+      );
+      await expect(comCodigo().processaAutoCadastroPainel({ ...pedido, perfil: Perfil.GESTOR })).rejects.toBeInstanceOf(
+        CadastroNaoPermitidoNoCanalErro,
+      );
+    });
+
+    it('código errado, ausente ou não configurado: recusa sem criar conta', async () => {
+      await expect(comCodigo().processaAutoCadastroPainel({ ...pedido, codigoAcesso: 'errado' })).rejects.toBeInstanceOf(
+        CodigoCadastroInvalidoErro,
+      );
+      await expect(comCodigo().processaAutoCadastroPainel({ ...pedido, codigoAcesso: undefined })).rejects.toBeInstanceOf(
+        CodigoCadastroInvalidoErro,
+      );
+      const semCodigo = new AdministradorControle(repo, new CifradorFalso(), new EmissorFalso());
+      await expect(semCodigo.processaAutoCadastroPainel(pedido)).rejects.toBeInstanceOf(CodigoCadastroInvalidoErro);
+      expect(await repo.existeLogin('carlos@prefeitura.com')).toBe(false);
+    });
+
+    it('1.1.1.1.1 bloqueiaContaRepetida também vale no autocadastro', async () => {
+      await expect(comCodigo().processaAutoCadastroPainel({ ...pedido, email: 'gestor@sosmanaus.com' })).rejects.toBeInstanceOf(
+        EmailJaCadastradoErro,
+      );
+    });
   });
 });

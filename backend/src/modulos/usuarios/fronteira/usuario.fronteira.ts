@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { limitarRequisicoes } from '../../../compartilhado/fronteira/limitar-requisicoes';
 import { UsuarioControle } from '../controle/usuario.controle';
-import { Canal } from '../entidade/perfil';
+import { Canal, ehPerfil } from '../entidade/perfil';
 import { exigirSessao, sessaoDe } from './sessao';
 import { lerCorpo, lerEmail, lerSenha } from './validacao';
 
@@ -14,6 +14,7 @@ import { lerCorpo, lerEmail, lerSenha } from './validacao';
  * |------------------------|--------------------------------------------|
  * | POST   /auth/login     | SD01 1: acesso(login, senha)               |
  * | GET    /auth/me        | SD01 (restaurar a sessão no cliente)       |
+ * | GET    /usuarios       | SD03 / VCP03 buscarUsuario(): lista para o administrador escolher |
  * | DELETE /usuarios/:id   | SD03 1: deletarLoginSenha / 1.1.1.1 confirmarDelete |
  */
 export function fronteiraUsuario(controle: UsuarioControle): Router {
@@ -40,6 +41,33 @@ export function fronteiraUsuario(controle: UsuarioControle): Router {
   /** SD01: devolve a conta da sessão para o cliente restaurar o login. */
   rotas.get('/auth/me', comSessao, async (_req, res) => {
     res.json(await controle.obterUsuarioLogado(sessaoDe(res).idUsuario));
+  });
+
+  /**
+   * SD03 / VCP03 – E-USUÁRIO.buscarUsuario(): lista de contas ativas para o administrador.
+   * Query: ?busca=parte do nome ou e-mail, ?perfil=CIDADAO|GESTOR|ADMINISTRADOR, ?limite (1–100, padrão 50), ?pagina.
+   */
+  rotas.get('/usuarios', comSessao, async (req, res) => {
+    const { busca, perfil } = req.query;
+    const limite = req.query.limite === undefined ? 50 : Number(req.query.limite);
+    const pagina = req.query.pagina === undefined ? 1 : Number(req.query.pagina);
+    if (
+      (busca !== undefined && (typeof busca !== 'string' || busca.length > 120)) ||
+      (perfil !== undefined && !ehPerfil(perfil)) ||
+      !Number.isInteger(limite) || limite < 1 || limite > 100 ||
+      !Number.isInteger(pagina) || pagina < 1
+    ) {
+      res.status(400).json({ statusCode: 400, message: 'Filtros inválidos.' });
+      return;
+    }
+    res.json(
+      await controle.buscarUsuarios(sessaoDe(res).idUsuario, {
+        busca: busca || undefined,
+        perfil: ehPerfil(perfil) ? perfil : undefined,
+        limite,
+        deslocamento: (pagina - 1) * limite,
+      }),
+    );
   });
 
   /**

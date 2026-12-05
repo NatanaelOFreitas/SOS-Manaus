@@ -36,14 +36,17 @@ export interface DependenciasApp {
   notificador?: Notificador;
   /** Pasta das fotos gravadas pelo DiscoArmazenadorFotos, servida em GET /fotos/<arquivo>. */
   diretorioFotos?: string;
+  /** Código de acesso da prefeitura para o autocadastro de administrador no painel (SD17). Vazio = desligado. */
+  codigoCadastroAdministrador?: string;
 }
 
 /**
  * Monta a API Express e liga cada FRONTEIRA ao seu CONTROLE, como no
  * Diagrama de Classes Geral:
  *
- *   F-USUÁRIO       → C-USUÁRIO        (UC01 Login, UC03 Remover usuário)
- *   F-ADMINISTRADOR → C-ADMINISTRADOR  (UC02 Cadastrar gestor, UC17 Cadastrar administrador)
+ *   F-USUÁRIO       → C-USUÁRIO        (UC01 Login, UC03 Remover usuário e a lista buscarUsuario())
+ *   F-ADMINISTRADOR → C-ADMINISTRADOR  (UC02 Cadastrar gestor, UC17 Cadastrar administrador,
+ *                                       inclusive o autocadastro pela tela do painel)
  *   F-CIDADÃO       → C-CIDADÃO        (UC04 Cadastrar cidadão, UC07 Editar informações)
  *   F-CIDADÃO       → C-OCORRÊNCIA     (UC06 Avaliar resolução, SD06)
  *   F-OCORRÊNCIA    → C-OCORRÊNCIA     (UC05, UC08, UC09, UC10, UC12, UC13, UC14, UC15, UC16)
@@ -62,12 +65,13 @@ export function configurarApp({
   notificacoes,
   notificador = new LogNotificador(),
   diretorioFotos,
+  codigoCadastroAdministrador,
 }: DependenciasApp) {
   const app = express();
 
   // Controles (C-*) do Diagrama de Classes Geral
   const usuarioControle = new UsuarioControle(usuarios, cifrador, tokens);
-  const administradorControle = new AdministradorControle(usuarios, cifrador);
+  const administradorControle = new AdministradorControle(usuarios, cifrador, tokens, codigoCadastroAdministrador);
   const cidadaoControle = new CidadaoControle(usuarios, cifrador);
   const ocorrenciaControle = new OcorrenciaControle(ocorrencias, fotos, notificacoes, notificador);
   const mapaControle = new MapaControle(ocorrencias);
