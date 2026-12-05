@@ -3,8 +3,10 @@ package br.com.sosmanaus.app.controle
 import br.com.sosmanaus.app.controle.portas.CidadaoGateway
 import br.com.sosmanaus.app.controle.portas.FalhaApi
 import br.com.sosmanaus.app.entidade.Credenciais
+import br.com.sosmanaus.app.entidade.EdicaoCidadao
 import br.com.sosmanaus.app.entidade.ErrosCadastro
 import br.com.sosmanaus.app.entidade.NovoCidadao
+import br.com.sosmanaus.app.entidade.Usuario
 
 sealed interface ResultadoCadastro {
     /** Conta criada e sessão aberta. */
@@ -17,8 +19,16 @@ sealed interface ResultadoCadastro {
     data class Recusado(val erros: ErrosCadastro = ErrosCadastro(), val mensagem: String? = null) : ResultadoCadastro
 }
 
+sealed interface ResultadoEdicao {
+    data class Sucesso(val usuario: Usuario) : ResultadoEdicao
+    data object SemAlteracao : ResultadoEdicao
+    data class Recusado(val erros: ErrosCadastro = ErrosCadastro(), val mensagem: String? = null) : ResultadoEdicao
+}
+
 /**
  * CONTROLE C-CIDADÃO (Diagrama de Classes Geral), lado do app.
+ *
+ * Caso de uso UC07 Editar informações (SD07 / VCP07): editarInformacao.
  *
  * Caso de uso UC04 Cadastrar cidadão (SD04 / VCP04):
  *   1       inserirCadastroCidadao(login, senha)    Cidadão → F-CIDADÃO (CadastroScreen)
@@ -55,6 +65,29 @@ class CidadaoControle(
         return when (val login = sessao.entrar(Credenciais(novo.email, novo.senha))) {
             ResultadoLogin.Sucesso -> ResultadoCadastro.Sucesso
             is ResultadoLogin.Falha -> ResultadoCadastro.CriadoSemLogin("Conta criada! ${login.mensagem}")
+        }
+    }
+
+    /**
+     * SD07 – Editar informações.
+     * 1       editarInformacao()             Cidadão → F-CIDADÃO (EditarPerfilScreen)
+     * 1.1     editarInformacao()             → este controle
+     * 1.1.1   editarUsuario()                → E-USUÁRIO (nome)
+     * 1.1.1.1 editarInformacao(telefone)     → E-CIDADÃO (telefone; vazio apaga)
+     * Depois de salvo, a sessão passa a mostrar os dados novos (Perfil, saudação do Início).
+     */
+    suspend fun editarInformacao(atual: Usuario, edicao: EdicaoCidadao): ResultadoEdicao {
+        val erros = edicao.validar()
+        if (!erros.valido) return ResultadoEdicao.Recusado(erros)
+        if (!edicao.alteraAlgo(atual)) return ResultadoEdicao.SemAlteracao
+
+        return try {
+            val atualizado = gateway.editarInformacao(edicao.nomeNormalizado, edicao.telefoneOuNulo)
+            sessao.atualizarUsuario(atualizado)
+            ResultadoEdicao.Sucesso(atualizado)
+        } catch (falha: FalhaApi) {
+            if (falha.codigo == CODIGO_TELEFONE_INVALIDO) ResultadoEdicao.Recusado(ErrosCadastro(telefone = falha.message))
+            else ResultadoEdicao.Recusado(mensagem = falha.message ?: "Não foi possível salvar.")
         }
     }
 

@@ -302,30 +302,60 @@ android/app/src/main/java/br/com/sosmanaus/app/
 │   │   ├── login/LoginScreen.kt     F-USUÁRIO   → SD01 Login
 │   │   ├── cadastro/CadastroScreen.kt F-CIDADÃO → SD04 Cadastrar cidadão
 │   │   ├── principal/AppPrincipal.kt barra inferior: Início, Mapa, Registrar, Solicitações, Perfil
-│   │   ├── inicio/InicioScreen.kt   Tela Inicial do protótipo (atalhos para SD08, SD11, SD05)
-│   │   ├── perfil/PerfilScreen.kt   dados do cidadão e sair (SD07 na fase 3)
-│   │   ├── componentes/             cartão de acesso, campos, botões, aviso "em breve"
+│   │   ├── inicio/InicioScreen.kt   Tela Inicial: sininho (SD10), mapa pequeno (SD11) e solicitações recentes (SD05)
+│   │   ├── registrar/RegistrarScreen.kt      F-OCORRÊNCIA → SD08 (foto, categoria, descrição, GPS + mapa)
+│   │   ├── registrar/OcorrenciaEnviadaScreen.kt fim do SD08: protocolo e status Recebido
+│   │   ├── solicitacoes/SolicitacoesScreen.kt F-OCORRÊNCIA → SD05 Minhas solicitações
+│   │   ├── solicitacoes/DetalheScreen.kt     F-OCORRÊNCIA → SD09 linha do tempo + F-CIDADÃO → SD06 avaliação
+│   │   ├── mapa/MapaScreen.kt                F-MAPA       → SD11 (filtro, legenda, "Também vejo esse problema")
+│   │   ├── notificacoes/NotificacoesScreen.kt F-OCORRÊNCIA → SD10 caixa de notificações
+│   │   ├── perfil/PerfilScreen.kt   dados do cidadão e sair
+│   │   ├── perfil/EditarPerfilScreen.kt      F-CIDADÃO    → SD07 Editar informações
+│   │   ├── componentes/             campos, botões, cartão de ocorrência, selo de status, ícones
 │   │   └── tema/Tema.kt             cores do protótipo
 │   ├── api/
 │   │   ├── SosManausApi.kt          contrato HTTP (Retrofit) + DTOs JSON (ver Swagger da API)
 │   │   ├── ClienteHttp.kt           OkHttp/Retrofit: anexa o token e detecta sessão expirada (401)
 │   │   ├── ChamadaApi.kt            traduz erros HTTP em FalhaApi (com o `codigo` da API)
 │   │   ├── AutenticacaoApiGateway.kt  porta de autenticação (SD01)
-│   │   └── CidadaoApiGateway.kt     porta do C-CIDADÃO (SD04)
+│   │   ├── CidadaoApiGateway.kt     porta do C-CIDADÃO (SD04)
+│   │   ├── OcorrenciaApiGateway.kt  porta do C-OCORRÊNCIA (SD05, SD06, SD08, SD09, SD10)
+│   │   └── MapaApiGateway.kt        porta do C-MAPA (SD11)
+│   ├── aparelho/
+│   │   ├── LocalizacaoAndroid.kt    porta do GPS (LocationManager + Geocoder, sem Play Services)
+│   │   └── ProcessadorFotoAndroid.kt porta da foto: gira pelo EXIF, reduz e comprime em JPEG
+│   ├── mapa/MapaOsm.kt              mapa OpenStreetMap (osmdroid) dentro do Compose
 │   └── armazenamento/
 │       └── ArmazenamentoSessaoDataStore.kt  implementa a porta; guarda o token
 ├── controle/
 │   ├── SessaoControle.kt            C-USUÁRIO no app: entrar (SD01), restaurar, sair, expirar
 │   ├── LoginControle.kt             estado da tela de login (ViewModel)
-│   ├── CidadaoControle.kt           C-CIDADÃO: processarCadastroCidadao (SD04)
+│   ├── CidadaoControle.kt           C-CIDADÃO: processarCadastroCidadao (SD04), editarInformacao (SD07)
 │   ├── CadastroControle.kt          estado da tela de cadastro (ViewModel)
+│   ├── OcorrenciaControle.kt        C-OCORRÊNCIA: processaRegistroOcorrencia (SD08),
+│   │                                processaVisualizarOcorrenciasCidadao (SD05), acessaAcompanharStatus (SD09),
+│   │                                avaliarResolucao (SD06), processaReceberNotificacao (SD10)
+│   ├── MapaControle.kt              C-MAPA: processaVisualizarMapa(local) (SD11)
+│   ├── RegistrarControle.kt, SolicitacoesControle.kt, DetalheControle.kt,
+│   │   MapaTelaControle.kt, NotificacoesControle.kt, EditarPerfilControle.kt   estado das telas (ViewModels)
 │   └── portas/
 │       ├── AutenticacaoGateway.kt, ArmazenamentoSessao.kt
 │       ├── CidadaoGateway.kt        o que o C-CIDADÃO precisa da API
+│       ├── OcorrenciaGateway.kt     o que o C-OCORRÊNCIA precisa da API
+│       ├── MapaGateway.kt           o que o C-MAPA precisa da API
+│       ├── LocalizacaoGateway.kt, ProcessadorFoto.kt   o que a tela Registrar precisa do aparelho
 │       └── FalhaApi.kt              falha de API já sem HTTP (tipo + codigo)
 └── entidade/
     ├── Usuario.kt                   E-USUÁRIO + Perfil (tipoUsuario) + telefone de E-CIDADÃO
     ├── NovoCidadao.kt               E-CIDADÃO no cadastro: regras de nome, e-mail, senha e telefone
+    ├── Ocorrencia.kt                E-OCORRÊNCIA (visão do cidadão) + E-AVALIAÇÃO
+    ├── NovaOcorrencia.kt            E-OCORRÊNCIA no registro: RN02 (foto, local, categoria, descrição)
+    ├── Acompanhamento.kt            SD09 ReturnStatus + linha do tempo
+    ├── NovaAvaliacao.kt             E-AVALIAÇÃO no envio (SD06, RN04)
+    ├── Notificacao.kt               E-NOTIFICAÇÃO (SD10)
+    ├── MarcadorOcorrencia.kt        resultado de acessarMapa + AreaMapa (o `local` do SD11)
+    ├── EdicaoCidadao.kt             SD07: editarUsuario (nome) + editarInformacao (telefone)
+    ├── StatusOcorrencia.kt, Categoria.kt, Local.kt
     ├── Credenciais.kt               e-mail/senha + regras de validação e normalização
     └── EstadoSessao.kt              Carregando | Deslogado | Logado(usuario)
 ```
@@ -336,8 +366,15 @@ android/app/src/main/java/br/com/sosmanaus/app/
 |---|---|---|---|---|---|
 | UC01 Login | SD01 / VCP01 | `LoginScreen` | `LoginControle` → `SessaoControle.entrar` | `Credenciais`, `Usuario` | `POST /auth/login`, `GET /auth/me` |
 | UC04 Cadastrar cidadão | SD04 / VCP04 | `CadastroScreen` (aba "Criar conta") | `CadastroControle` → `CidadaoControle.processarCadastroCidadao` | `NovoCidadao` (E-CIDADÃO) | `POST /cidadaos` |
+| UC08 Registrar ocorrência | SD08 / VCP08 | `RegistrarScreen` → `OcorrenciaEnviadaScreen` | `RegistrarControle` → `OcorrenciaControle.processaRegistroOcorrencia` | `NovaOcorrencia` (RN02), `Ocorrencia` | `POST /ocorrencias` |
+| UC05 Visualizar ocorrências | SD05 / VCP05 | `SolicitacoesScreen` (e recentes no Início) | `SolicitacoesControle` → `OcorrenciaControle.processaVisualizarOcorrenciasCidadao` | `Ocorrencia` | `GET /ocorrencias/minhas` |
+| UC09 Acompanhar status | SD09 / VCP09 | `DetalheScreen` | `DetalheControle` → `OcorrenciaControle.acessaAcompanharStatus` | `Acompanhamento.linhaDoTempo()` | `GET /ocorrencias/protocolo/{protocolo}` |
+| UC06 Avaliar resolução | SD06 / VCP06 | `DetalheScreen` ("O problema foi realmente resolvido?") | `DetalheControle` → `OcorrenciaControle.avaliarResolucao` | `NovaAvaliacao` (RN04), `Avaliacao` | `POST /cidadaos/me/ocorrencias/{id}/avaliacao` |
+| UC07 Editar informações | SD07 / VCP07 | `EditarPerfilScreen` (Perfil → Editar) | `EditarPerfilControle` → `CidadaoControle.editarInformacao` | `EdicaoCidadao` | `PATCH /cidadaos/me` |
+| UC10 Receber notificação | SD10 / VCP10 | `NotificacoesScreen` + sininho do Início; "Também vejo esse problema" (Mapa) e "Acompanhar este problema" (duplicada do SD08) | `NotificacoesControle`, `MapaTelaControle`, `RegistrarControle` → `OcorrenciaControle.processaReceberNotificacao` | `Notificacao` (E-NOTIFICAÇÃO) | `POST /ocorrencias/protocolo/{protocolo}/notificacoes`, `GET /notificacoes`, `PATCH /notificacoes/{id}/lida` |
+| UC11 Ver mapa das ocorrências | SD11 / VCP11 | `MapaScreen` + mapa pequeno do Início | `MapaTelaControle` → `MapaControle.processaVisualizarMapa(local)` | `MarcadorOcorrencia`, `AreaMapa` | `GET /mapa` |
 
-Os demais casos de uso do cidadão (UC05, UC06, UC07, UC08, UC09, UC10, UC11) entram nas fases 2 e 3 do app.
+Com isso o app cobre **todos os casos de uso do ator Cidadão** do Diagrama de Casos de Uso (UC01, UC04, UC05, UC06, UC07, UC08, UC09, UC10, UC11). Os do Gestor Público e do Administrador ficam no painel web.
 
 **Decisões do app:**
 
@@ -345,6 +382,17 @@ Os demais casos de uso do cidadão (UC05, UC06, UC07, UC08, UC09, UC10, UC11) en
 - **Erros com `codigo`.** A API devolve o código do erro de domínio (por exemplo `EMAIL_JA_CADASTRADO`); a fronteira o entrega ao controle dentro de `FalhaApi`, e o controle decide sem depender do texto da mensagem. No cadastro, o login repetido (SD04 `bloqueiaContaRepetida()`) vira erro no campo de e-mail.
 - **Mesmas regras da API.** Senha com pelo menos 6 caracteres e telefone com 10 a 13 dígitos são conferidos no app (entidade) e de novo na API.
 - **Cadastro já entra no app.** Depois do 201 do SD04, o controle faz o SD01 com o mesmo e-mail e senha.
+- **Foto (SD08).** Câmera (FileProvider, sem pedir a permissão CAMERA) ou galeria (Photo Picker, sem permissão de armazenamento). A porta `ProcessadorFoto` gira a imagem pelo EXIF, reduz o lado maior para 1600 px e comprime em JPEG 80%: uma foto de 12 MP vira ~300–600 KB, longe do limite de 5 MB da API. O envio é a data URL base64 que a API espera.
+- **Localização (SD08 / RFC_02).** A porta `LocalizacaoGateway` usa o `LocationManager` do Android, sem Google Play Services, e o `Geocoder` para endereço e bairro aproximados (opcionais na API). Sem permissão ou sem GPS, o cidadão marca o ponto tocando no mapa, que abre no centro de Manaus.
+- **Mapa.** OpenStreetMap via osmdroid: gratuito e sem chave de API. O cache do mapa fica na pasta privada do app.
+- **Ocorrência repetida → acompanhar (SD08 → SD10).** O 409 `OCORRENCIA_DUPLICADA` do SD08 abre um aviso com o `protocoloExistente` e o botão "Acompanhar este problema", que faz o `solicitarReceberNotificacao(protocolo)` e abre o acompanhamento. Assim o cidadão não registra de novo e ainda recebe as atualizações.
+- **Mapa por área visível (SD11).** O `local` do SD11 é o centro e o raio da parte do mapa que o cidadão está vendo (até 20 km). O mapa avisa a área 600 ms depois que o gesto para; o controle só busca de novo quando a área mudou de verdade, e cada busca nova cancela a anterior. Os alfinetes têm a cor do status (a mesma do selo) e a legenda fica no canto.
+- **"Também vejo esse problema" (protótipo) = SD10.** No alfinete de uma ocorrência de outro cidadão, o botão faz `solicitarReceberNotificacao(protocolo)`: ele passa a receber as atualizações e a ver a linha do tempo, sem duplicar o registro. A API não conta "quantas pessoas também viram", por isso o app não mostra esse número.
+- **Notificações sem push (SD10).** O servidor ainda não envia push (o FCM é o ADR-11), então o app busca a caixa toda vez que o Início aparece e ao puxar a lista para baixo. O sininho mostra quantas não foram lidas; abrir marca como lida. Quando o FCM existir, só a forma de chegar muda: as telas e o C-OCORRÊNCIA ficam iguais.
+- **Detalhes de quem acompanha.** Uma notificação de ocorrência de outro cidadão abre os Detalhes pelo protocolo: o app mostra só protocolo, status e linha do tempo (é o que o SD09 libera para quem acompanha), sem foto nem descrição.
+- **Avaliação (SD06 / RN04).** O cartão "O problema foi realmente resolvido?" só aparece quando a API diz `podeSerAvaliada` (Resolvida e sem avaliação). Depois do envio, vira "Sua avaliação" com a resposta e o comentário.
+- **Editar informações (SD07).** Nome e telefone; o e-mail é o login e não muda. Telefone vazio vai como `null` explícito, que é como a API apaga o telefone. Sem mudança, a API nem é chamada. Depois de salvar, a sessão passa a mostrar os dados novos (Perfil e saudação do Início).
+- **Uma lista para todas as telas.** O C-OCORRÊNCIA guarda "minhas ocorrências": Início, Solicitações e Detalhes mostram os mesmos dados, e a ocorrência recém-registrada entra no topo sem recarregar. Ao trocar de conta, a lista é descartada.
 
 ### 5.2 Classe por classe
 
@@ -468,8 +516,8 @@ A separação em camadas é o que permite testar cada parte isolada:
 
 | Camada | API (Jest) | App (JUnit) | O que é substituído |
 |---|---|---|---|
-| Entidade | `usuario.spec.ts` (E-USUÁRIO e especializações), `ocorrencia.spec.ts` (E-OCORRÊNCIA e todas as setas do Diagrama de Estados), `fase4.spec.ts` (E-AVALIAÇÃO, E-NOTIFICAÇÃO, acessarMapa) | `CredenciaisTest.kt`, `NovoCidadaoTest.kt` | Nada: regras puras |
-| Controle | `usuario.controle.spec.ts`, `administrador.controle.spec.ts`, `cidadao.controle.spec.ts`, `ocorrencia.controle.spec.ts` (um bloco por SD), `fase4.controle.spec.ts` (SD06, SD10, SD11) | `SessaoControleTest.kt`, `LoginControleTest.kt`, `CidadaoControleTest.kt`, `CadastroControleTest.kt` | Portas trocadas por implementações falsas em memória |
+| Entidade | `usuario.spec.ts` (E-USUÁRIO e especializações), `ocorrencia.spec.ts` (E-OCORRÊNCIA e todas as setas do Diagrama de Estados), `fase4.spec.ts` (E-AVALIAÇÃO, E-NOTIFICAÇÃO, acessarMapa) | `CredenciaisTest.kt`, `NovoCidadaoTest.kt`, `OcorrenciaTest.kt`, `Fase3EntidadeTest.kt` | Nada: regras puras |
+| Controle | `usuario.controle.spec.ts`, `administrador.controle.spec.ts`, `cidadao.controle.spec.ts`, `ocorrencia.controle.spec.ts` (um bloco por SD), `fase4.controle.spec.ts` (SD06, SD10, SD11) | `SessaoControleTest.kt`, `LoginControleTest.kt`, `CidadaoControleTest.kt`, `CadastroControleTest.kt`, `OcorrenciaControleTest.kt`, `TelasOcorrenciaControleTest.kt`, `Fase3ControleTest.kt` (SD06, SD07, SD10, SD11) | Portas trocadas por implementações falsas em memória |
 | Fronteira | `usuarios.http.spec.ts`, `ocorrencias.http.spec.ts`, `fase4.http.spec.ts` (Supertest, HTTP real) | — (testes de UI ficam para depois) | Só o banco (repositório em memória) |
 
 Comandos: `npm test` em `backend/`; `gradlew test` em `android/`. O build do container `mobile` também roda os testes JUnit e **falha se algum teste quebrar**.

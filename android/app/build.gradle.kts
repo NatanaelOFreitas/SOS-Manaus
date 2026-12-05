@@ -51,6 +51,9 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.exifinterface) // orientação das fotos da câmera (SD08)
+    implementation(libs.osmdroid.android) // mapas OpenStreetMap (SD08 ajustar o ponto, SD11)
+    implementation(libs.coil.compose) // fotos das ocorrências vindas da API
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

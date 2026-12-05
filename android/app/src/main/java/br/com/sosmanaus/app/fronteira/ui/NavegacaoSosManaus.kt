@@ -49,6 +49,7 @@ fun NavegacaoSosManaus(container: AppContainer) {
         EstadoSessao.Deslogado -> TelasDeAcesso(container)
 
         is EstadoSessao.Logado -> AppPrincipal(
+            container = container,
             usuario = atual.usuario,
             onSair = { scope.launch { sessao.sair() } },
         )
