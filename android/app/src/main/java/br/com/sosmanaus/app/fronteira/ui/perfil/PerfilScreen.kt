@@ -57,8 +57,8 @@ import br.com.sosmanaus.app.fronteira.ui.tema.VerdeClaro
 
 /**
  * FRONTEIRA: Perfil do usuário (ator Cidadão).
- * Mostra os dados de E-USUÁRIO / E-CIDADÃO e permite sair. "Editar informações"
- * (UC07 / SD07) entra na fase 3.
+ * Mostra os dados de E-USUÁRIO / E-CIDADÃO e permite sair.
+ * "Editar informações" abre a tela do UC07 / SD07 (EditarPerfilScreen).
  */
 @Composable
 fun PerfilScreen(usuario: Usuario, onEditar: () -> Unit, onSair: () -> Unit) {

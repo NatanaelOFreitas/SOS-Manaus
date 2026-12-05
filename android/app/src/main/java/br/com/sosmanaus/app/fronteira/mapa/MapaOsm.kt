@@ -19,9 +19,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import br.com.sosmanaus.app.BuildConfig
 import br.com.sosmanaus.app.R
+import br.com.sosmanaus.app.entidade.AreaMapa
 import br.com.sosmanaus.app.entidade.Local
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.DelayedMapListener
 import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
@@ -58,6 +63,7 @@ fun configurarMapa(context: Context) {
  * @param centro para onde o mapa vai sempre que este valor mudar.
  * @param aoTocar toque no mapa (SD08: ajustar o ponto da ocorrência). null = só visualização.
  * @param aoTocarMarcador toque em um alfinete (SD11: abrir a ocorrência).
+ * @param aoMover a área visível mudou (SD11: buscar as ocorrências da área); avisa depois que o gesto para.
  */
 @SuppressLint("ClickableViewAccessibility")
 @Composable
@@ -69,11 +75,13 @@ fun MapaOsm(
     aoTocar: ((latitude: Double, longitude: Double) -> Unit)? = null,
     aoTocarMarcador: ((id: String) -> Unit)? = null,
     interativo: Boolean = true,
+    aoMover: ((AreaMapa) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val ciclo = LocalLifecycleOwner.current.lifecycle
     val tocar by rememberUpdatedState(aoTocar)
     val tocarMarcador by rememberUpdatedState(aoTocarMarcador)
+    val mover by rememberUpdatedState(aoMover)
 
     val mapa = remember {
         MapView(context).apply {
@@ -88,6 +96,16 @@ fun MapaOsm(
                 view.parent?.requestDisallowInterceptTouchEvent(interativo)
                 !interativo
             }
+            // SD11: centro e raio da área visível, 600 ms depois que o cidadão para de mexer
+            addMapListener(
+                DelayedMapListener(
+                    object : MapListener {
+                        override fun onScroll(event: ScrollEvent?): Boolean = avisarArea(this@apply, mover)
+                        override fun onZoom(event: ZoomEvent?): Boolean = avisarArea(this@apply, mover)
+                    },
+                    600,
+                ),
+            )
         }
     }
 
@@ -106,8 +124,8 @@ fun MapaOsm(
         }
     }
 
-    LaunchedEffect(centro.latitude, centro.longitude) {
-        mapa.controller.animateTo(GeoPoint(centro.latitude, centro.longitude))
+    LaunchedEffect(centro.latitude, centro.longitude, zoom) {
+        mapa.controller.animateTo(GeoPoint(centro.latitude, centro.longitude), zoom, 600L)
     }
 
     AndroidView(
@@ -145,4 +163,13 @@ fun MapaOsm(
             visao.invalidate()
         },
     )
+}
+
+/** Converte a área visível do osmdroid no `local` do SD11 (centro + raio em metros). */
+private fun avisarArea(mapa: MapView, aoMover: ((AreaMapa) -> Unit)?): Boolean {
+    val acao = aoMover ?: return false
+    val centro = mapa.mapCenter
+    val raio = mapa.boundingBox.diagonalLengthInMeters / 2
+    if (raio > 0) acao(AreaMapa(Local(centro.latitude, centro.longitude), raio))
+    return false
 }

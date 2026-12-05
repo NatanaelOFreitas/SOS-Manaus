@@ -36,6 +36,9 @@ data class RegistrarUiState(
     val erroGeral: String? = null,
     val enviando: Boolean = false,
     val duplicada: AvisoDuplicada? = null,
+    val acompanhandoDuplicada: Boolean = false,
+    /** SD10 feito na duplicada: a tela abre o acompanhamento deste protocolo. */
+    val abrirProtocolo: String? = null,
     /** Preenchida quando o registro dá certo: a tela abre "Ocorrência enviada". */
     val registrada: Ocorrencia? = null,
 )
@@ -138,6 +141,25 @@ class RegistrarControle(
     }
 
     fun fecharAvisoDuplicada() = _ui.update { it.copy(duplicada = null) }
+
+    /**
+     * SD08 → SD10: o problema já estava registrado; em vez de duplicar, o cidadão passa a
+     * acompanhar a ocorrência existente (solicitarReceberNotificacao(protocolo)).
+     */
+    fun acompanharDuplicada() {
+        val protocolo = _ui.value.duplicada?.protocoloExistente ?: return
+        if (_ui.value.acompanhandoDuplicada) return
+        _ui.update { it.copy(acompanhandoDuplicada = true) }
+        viewModelScope.launch {
+            val resultado = ocorrencias.processaReceberNotificacao(protocolo)
+            _ui.update {
+                if (resultado.isSuccess) it.copy(acompanhandoDuplicada = false, duplicada = null, abrirProtocolo = protocolo)
+                else it.copy(acompanhandoDuplicada = false, duplicada = null, erroGeral = resultado.exceptionOrNull()?.message)
+            }
+        }
+    }
+
+    fun protocoloAberto() = _ui.update { it.copy(abrirProtocolo = null) }
 
     /** A tela já abriu "Ocorrência enviada": o formulário fica limpo para o próximo registro. */
     fun registroExibido() = _ui.update { it.copy(registrada = null) }

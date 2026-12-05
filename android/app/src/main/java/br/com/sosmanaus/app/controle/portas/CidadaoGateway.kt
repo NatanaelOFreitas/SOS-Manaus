@@ -13,4 +13,10 @@ interface CidadaoGateway {
      * @throws FalhaApi (CONFLITO com codigo EMAIL_JA_CADASTRADO quando o login já existe)
      */
     suspend fun cadastrar(novo: NovoCidadao): Usuario
+
+    /**
+     * SD07 1: editarInformacao() → PATCH /cidadaos/me.
+     * @param telefone só dígitos; null apaga o telefone.
+     */
+    suspend fun editarInformacao(nome: String, telefone: String?): Usuario
 }

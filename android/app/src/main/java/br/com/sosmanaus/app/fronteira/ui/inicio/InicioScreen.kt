@@ -41,7 +41,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.sosmanaus.app.entidade.Local
+import br.com.sosmanaus.app.entidade.MarcadorOcorrencia
 import br.com.sosmanaus.app.entidade.Ocorrencia
+import br.com.sosmanaus.app.fronteira.mapa.MapaOsm
+import br.com.sosmanaus.app.fronteira.ui.mapa.paraAlfinetes
+import br.com.sosmanaus.app.fronteira.ui.tema.Erro
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.IconButton
 import br.com.sosmanaus.app.entidade.Perfil
 import br.com.sosmanaus.app.fronteira.ui.componentes.CartaoOcorrencia
 import br.com.sosmanaus.app.entidade.Usuario
@@ -57,8 +66,8 @@ import br.com.sosmanaus.app.fronteira.ui.tema.VerdeClaro
 
 /**
  * FRONTEIRA: Tela Inicial do protótipo (ator Cidadão).
- * Saudação, a ação principal "Registrar problema" (UC08), atalhos para o mapa (UC11)
- * e as solicitações, e a lista de problemas recentes do cidadão (UC05).
+ * Saudação, sininho das notificações (UC10), a ação principal "Registrar problema" (UC08),
+ * o pequeno mapa com ocorrências próximas (UC11) e a lista de problemas recentes (UC05).
  *
  * @param recentes últimas ocorrências do cidadão; null = carregando.
  */
@@ -66,10 +75,14 @@ import br.com.sosmanaus.app.fronteira.ui.tema.VerdeClaro
 fun InicioScreen(
     usuario: Usuario,
     recentes: List<Ocorrencia>?,
+    naoLidas: Int,
+    centroMapa: Local,
+    proximas: List<MarcadorOcorrencia>,
     onRegistrar: () -> Unit,
     onVerMapa: () -> Unit,
     onVerSolicitacoes: () -> Unit,
     onAbrirOcorrencia: (String) -> Unit,
+    onNotificacoes: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -78,17 +91,19 @@ fun InicioScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp, vertical = 24.dp),
     ) {
-        Text("Olá, ${usuario.primeiroNome}!", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Texto)
-        Text("Juntos por uma Manaus melhor.", fontSize = 15.sp, color = TextoSuave, modifier = Modifier.padding(top = 4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Olá, ${usuario.primeiroNome}!", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Texto)
+                Text("Juntos por uma Manaus melhor.", fontSize = 15.sp, color = TextoSuave, modifier = Modifier.padding(top = 4.dp))
+            }
+            Sininho(naoLidas, onNotificacoes)
+        }
         Spacer(Modifier.height(20.dp))
 
         CartaoRegistrar(onRegistrar)
         Spacer(Modifier.height(16.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Atalho("Mapa", "Ocorrências perto de você", Icons.Outlined.Map, onVerMapa, Modifier.weight(1f))
-            Atalho("Solicitações", "Acompanhe seus protocolos", Icons.AutoMirrored.Outlined.ListAlt, onVerSolicitacoes, Modifier.weight(1f))
-        }
+        MapaProximas(centroMapa, proximas, onVerMapa)
         Spacer(Modifier.height(24.dp))
 
         Recentes(recentes, onVerSolicitacoes, onAbrirOcorrencia)
@@ -150,28 +165,57 @@ private fun CartaoRegistrar(onRegistrar: () -> Unit) {
     }
 }
 
+/** SD10: sininho com o número de notificações não lidas. */
 @Composable
-private fun Atalho(titulo: String, subtitulo: String, icone: ImageVector, onClick: () -> Unit, modifier: Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .background(Branco)
-            .border(1.dp, Borda, RoundedCornerShape(20.dp))
-            .clickable(onClick = onClick)
-            .padding(16.dp),
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(VerdeClaro),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icone, contentDescription = null, tint = Verde)
+private fun Sininho(naoLidas: Int, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        BadgedBox(badge = {
+            if (naoLidas > 0) Badge(containerColor = Erro) { Text(if (naoLidas > 9) "9+" else "$naoLidas") }
+        }) {
+            Icon(Icons.Outlined.Notifications, contentDescription = "Notificações", tint = Texto, modifier = Modifier.size(28.dp))
         }
-        Spacer(Modifier.height(10.dp))
-        Text(titulo, fontWeight = FontWeight.Bold, color = Texto)
-        Text(subtitulo, fontSize = 12.sp, color = TextoSuave)
+    }
+}
+
+/** "Pequeno mapa com ocorrências próximas" (SD11). Tocar abre a aba Mapa. */
+@Composable
+private fun MapaProximas(centro: Local, proximas: List<MarcadorOcorrencia>, onVerMapa: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Ocorrências perto de você", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Texto, modifier = Modifier.weight(1f))
+        TextButton(onClick = onVerMapa) { Text("Abrir mapa", color = Verde, fontWeight = FontWeight.SemiBold) }
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(170.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, Borda, RoundedCornerShape(20.dp)),
+    ) {
+        MapaOsm(
+            centro = centro,
+            zoom = 14.0,
+            interativo = false,
+            marcadores = proximas.paraAlfinetes(),
+            modifier = Modifier.fillMaxSize(),
+        )
+        // Camada transparente por cima: o toque abre o mapa completo
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(onClick = onVerMapa),
+        )
+        Text(
+            if (proximas.size == 1) "1 ocorrência" else "${proximas.size} ocorrências",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Verde,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Branco)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
     }
 }
 
@@ -218,6 +262,17 @@ private fun ComoFunciona() {
 @Composable
 private fun InicioPreview() {
     SosManausTheme {
-        InicioScreen(Usuario("1", "Maria Silva", "maria@email.com", Perfil.CIDADAO), emptyList(), {}, {}, {}, {})
+        InicioScreen(
+            Usuario("1", "Maria Silva", "maria@email.com", Perfil.CIDADAO),
+            recentes = emptyList(),
+            naoLidas = 2,
+            centroMapa = Local.CENTRO_DE_MANAUS,
+            proximas = emptyList(),
+            onRegistrar = {},
+            onVerMapa = {},
+            onVerSolicitacoes = {},
+            onAbrirOcorrencia = {},
+            onNotificacoes = {},
+        )
     }
 }

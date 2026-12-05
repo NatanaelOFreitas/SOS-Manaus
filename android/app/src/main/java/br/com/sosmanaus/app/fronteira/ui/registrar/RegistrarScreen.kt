@@ -96,7 +96,11 @@ import java.io.File
  * 1: inserirRegistroOcorrencia(foto, local, categoria, descricao) → RegistrarControle → C-OCORRÊNCIA.
  */
 @Composable
-fun RegistrarScreen(controle: RegistrarControle, onRegistrada: (idOcorrencia: String) -> Unit) {
+fun RegistrarScreen(
+    controle: RegistrarControle,
+    onRegistrada: (idOcorrencia: String) -> Unit,
+    onAcompanharProtocolo: (protocolo: String) -> Unit,
+) {
     val ui by controle.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
@@ -128,6 +132,14 @@ fun RegistrarScreen(controle: RegistrarControle, onRegistrada: (idOcorrencia: St
         ui.registrada?.let {
             controle.registroExibido()
             onRegistrada(it.id)
+        }
+    }
+
+    // ----- Duplicada acompanhada (SD10): abre o acompanhamento da ocorrência existente
+    LaunchedEffect(ui.abrirProtocolo) {
+        ui.abrirProtocolo?.let {
+            controle.protocoloAberto()
+            onAcompanharProtocolo(it)
         }
     }
 
@@ -163,7 +175,21 @@ fun RegistrarScreen(controle: RegistrarControle, onRegistrada: (idOcorrencia: St
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = controle::fecharAvisoDuplicada) { Text("Entendi", color = Verde) } },
+            confirmButton = {
+                if (aviso.protocoloExistente != null) {
+                    // SD08 → SD10: acompanhar a ocorrência existente em vez de duplicar
+                    TextButton(onClick = controle::acompanharDuplicada, enabled = !ui.acompanhandoDuplicada) {
+                        Text("Acompanhar este problema", color = Verde, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    TextButton(onClick = controle::fecharAvisoDuplicada) { Text("Entendi", color = Verde) }
+                }
+            },
+            dismissButton = {
+                if (aviso.protocoloExistente != null) {
+                    TextButton(onClick = controle::fecharAvisoDuplicada) { Text("Agora não", color = TextoSuave) }
+                }
+            },
             containerColor = Branco,
         )
     }
