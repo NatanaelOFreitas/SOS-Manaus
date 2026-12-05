@@ -26,6 +26,8 @@ import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.TrackChanges
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -39,7 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import br.com.sosmanaus.app.entidade.Ocorrencia
 import br.com.sosmanaus.app.entidade.Perfil
+import br.com.sosmanaus.app.fronteira.ui.componentes.CartaoOcorrencia
 import br.com.sosmanaus.app.entidade.Usuario
 import br.com.sosmanaus.app.fronteira.ui.tema.Azul
 import br.com.sosmanaus.app.fronteira.ui.tema.Borda
@@ -53,15 +57,19 @@ import br.com.sosmanaus.app.fronteira.ui.tema.VerdeClaro
 
 /**
  * FRONTEIRA: Tela Inicial do protótipo (ator Cidadão).
- * Saudação, a ação principal "Registrar problema" (UC08) e atalhos para o mapa (UC11)
- * e as solicitações (UC05). O mapa pequeno e a lista de recentes entram nas próximas etapas.
+ * Saudação, a ação principal "Registrar problema" (UC08), atalhos para o mapa (UC11)
+ * e as solicitações, e a lista de problemas recentes do cidadão (UC05).
+ *
+ * @param recentes últimas ocorrências do cidadão; null = carregando.
  */
 @Composable
 fun InicioScreen(
     usuario: Usuario,
+    recentes: List<Ocorrencia>?,
     onRegistrar: () -> Unit,
     onVerMapa: () -> Unit,
     onVerSolicitacoes: () -> Unit,
+    onAbrirOcorrencia: (String) -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -83,10 +91,32 @@ fun InicioScreen(
         }
         Spacer(Modifier.height(24.dp))
 
+        Recentes(recentes, onVerSolicitacoes, onAbrirOcorrencia)
+
         Text("Como funciona", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Texto)
         Spacer(Modifier.height(12.dp))
         ComoFunciona()
     }
+}
+
+/** "Lista de problemas recentes" do protótipo: as últimas solicitações do cidadão (SD05). */
+@Composable
+private fun Recentes(recentes: List<Ocorrencia>?, onVerTodas: () -> Unit, onAbrir: (String) -> Unit) {
+    if (recentes != null && recentes.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("Suas solicitações recentes", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Texto, modifier = Modifier.weight(1f))
+        TextButton(onClick = onVerTodas) { Text("Ver todas", color = Verde, fontWeight = FontWeight.SemiBold) }
+    }
+    if (recentes == null) {
+        Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Verde, modifier = Modifier.size(28.dp))
+        }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            recentes.take(3).forEach { ocorrencia -> CartaoOcorrencia(ocorrencia, onClick = { onAbrir(ocorrencia.id) }) }
+        }
+    }
+    Spacer(Modifier.height(24.dp))
 }
 
 /** Cartão verde com a ação principal do app. */
@@ -188,6 +218,6 @@ private fun ComoFunciona() {
 @Composable
 private fun InicioPreview() {
     SosManausTheme {
-        InicioScreen(Usuario("1", "Maria Silva", "maria@email.com", Perfil.CIDADAO), {}, {}, {})
+        InicioScreen(Usuario("1", "Maria Silva", "maria@email.com", Perfil.CIDADAO), emptyList(), {}, {}, {}, {})
     }
 }

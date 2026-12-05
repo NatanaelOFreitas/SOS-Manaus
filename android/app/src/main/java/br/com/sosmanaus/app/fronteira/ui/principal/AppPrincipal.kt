@@ -20,6 +20,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -30,16 +31,26 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import br.com.sosmanaus.app.AppContainer
+import br.com.sosmanaus.app.controle.DetalheControle
+import br.com.sosmanaus.app.controle.RegistrarControle
+import br.com.sosmanaus.app.controle.SolicitacoesControle
 import br.com.sosmanaus.app.entidade.Usuario
 import br.com.sosmanaus.app.fronteira.ui.componentes.EmBreveScreen
 import br.com.sosmanaus.app.fronteira.ui.inicio.InicioScreen
 import br.com.sosmanaus.app.fronteira.ui.perfil.PerfilScreen
+import br.com.sosmanaus.app.fronteira.ui.registrar.OcorrenciaEnviadaScreen
+import br.com.sosmanaus.app.fronteira.ui.registrar.RegistrarScreen
+import br.com.sosmanaus.app.fronteira.ui.solicitacoes.DetalheScreen
+import br.com.sosmanaus.app.fronteira.ui.solicitacoes.SolicitacoesScreen
 import br.com.sosmanaus.app.fronteira.ui.tema.Branco
 import br.com.sosmanaus.app.fronteira.ui.tema.Fundo
 import br.com.sosmanaus.app.fronteira.ui.tema.TextoSuave
@@ -56,12 +67,21 @@ enum class Aba(val rota: String, val rotulo: String, val icone: ImageVector) {
     PERFIL("perfil", "Perfil", Icons.Outlined.Person), // UC07 – SD07
 }
 
+/** Telas abertas por cima das abas. */
+private object Rota {
+    const val ENVIADA = "enviada/{id}" // fim do SD08
+    const val DETALHE = "detalhe/{id}" // SD09
+
+    fun enviada(id: String) = "enviada/$id"
+    fun detalhe(id: String) = "detalhe/$id"
+}
+
 /**
  * FRONTEIRA: estrutura do app depois do login (ator Cidadão).
  * Barra inferior com as abas do protótipo e a área onde cada tela aparece.
  */
 @Composable
-fun AppPrincipal(usuario: Usuario, onSair: () -> Unit) {
+fun AppPrincipal(container: AppContainer, usuario: Usuario, onSair: () -> Unit) {
     val nav = rememberNavController()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -71,6 +91,10 @@ fun AppPrincipal(usuario: Usuario, onSair: () -> Unit) {
             snackbar.showSnackbar(texto)
         }
     }
+    val ocorrencias = container.ocorrenciaControle
+
+    // A lista de ocorrências guardada é sempre a do cidadão logado
+    LaunchedEffect(usuario.id) { ocorrencias.iniciarSessao(usuario.id) }
 
     Scaffold(
         containerColor = Fundo,
@@ -79,21 +103,55 @@ fun AppPrincipal(usuario: Usuario, onSair: () -> Unit) {
     ) { padding ->
         NavHost(nav, startDestination = Aba.INICIO.rota, modifier = Modifier.padding(padding)) {
             composable(Aba.INICIO.rota) {
+                val solicitacoes: SolicitacoesControle = viewModel(factory = SolicitacoesControle.fabrica(ocorrencias))
+                val estado by solicitacoes.ui.collectAsStateWithLifecycle()
                 InicioScreen(
                     usuario = usuario,
+                    recentes = estado.ocorrencias,
                     onRegistrar = { nav.irParaAba(Aba.REGISTRAR) },
                     onVerMapa = { nav.irParaAba(Aba.MAPA) },
                     onVerSolicitacoes = { nav.irParaAba(Aba.SOLICITACOES) },
+                    onAbrirOcorrencia = { id -> nav.navigate(Rota.detalhe(id)) },
                 )
             }
             composable(Aba.MAPA.rota) {
                 EmBreveScreen("Mapa das ocorrências", "Veja os problemas registrados perto de você.", Aba.MAPA.icone)
             }
             composable(Aba.REGISTRAR.rota) {
-                EmBreveScreen("Registrar problema", "Tire uma foto, escolha a categoria e envie com a localização do GPS.", Aba.REGISTRAR.icone)
+                val controle: RegistrarControle = viewModel(
+                    factory = RegistrarControle.fabrica(ocorrencias, container.localizacao, container.processadorFoto),
+                )
+                RegistrarScreen(
+                    controle = controle,
+                    onRegistrada = { id ->
+                        // Troca o formulário pela confirmação: voltar não reabre o formulário enviado
+                        nav.navigate(Rota.enviada(id)) { popUpTo(Aba.REGISTRAR.rota) { inclusive = true } }
+                    },
+                )
+            }
+            composable(Rota.ENVIADA) { entrada ->
+                val id = entrada.arguments?.getString("id").orEmpty()
+                OcorrenciaEnviadaScreen(
+                    ocorrencia = ocorrencias.buscarNaLista(id),
+                    onAcompanhar = { nav.navigate(Rota.detalhe(id)) { popUpTo(Rota.ENVIADA) { inclusive = true } } },
+                    onInicio = { nav.irParaAba(Aba.INICIO) },
+                )
             }
             composable(Aba.SOLICITACOES.rota) {
-                EmBreveScreen("Minhas solicitações", "Acompanhe o protocolo e o status de cada ocorrência que você enviou.", Aba.SOLICITACOES.icone)
+                val controle: SolicitacoesControle = viewModel(factory = SolicitacoesControle.fabrica(ocorrencias))
+                SolicitacoesScreen(
+                    controle = controle,
+                    onAbrir = { id -> nav.navigate(Rota.detalhe(id)) },
+                    onRegistrar = { nav.irParaAba(Aba.REGISTRAR) },
+                )
+            }
+            composable(Rota.DETALHE) { entrada ->
+                val id = entrada.arguments?.getString("id").orEmpty()
+                val controle: DetalheControle = viewModel(factory = DetalheControle.fabrica(id, ocorrencias))
+                DetalheScreen(
+                    controle = controle,
+                    onVoltar = { if (!nav.popBackStack()) nav.irParaAba(Aba.SOLICITACOES) },
+                )
             }
             composable(Aba.PERFIL.rota) {
                 PerfilScreen(
@@ -115,14 +173,21 @@ private fun NavHostController.irParaAba(aba: Aba) {
     }
 }
 
+/** Qual aba fica acesa: as telas de ocorrência pertencem a "Solicitações". */
+private fun abaDaRota(rota: String?): Aba? = when {
+    rota == null -> null
+    rota == Rota.ENVIADA || rota == Rota.DETALHE -> Aba.SOLICITACOES
+    else -> Aba.entries.firstOrNull { it.rota == rota }
+}
+
 @Composable
 private fun BarraInferior(nav: NavHostController) {
     val entrada by nav.currentBackStackEntryAsState()
-    val rotaAtual = entrada?.destination?.route
+    val abaAtual = abaDaRota(entrada?.destination?.route)
 
     NavigationBar(containerColor = Branco, tonalElevation = 0.dp) {
         Aba.entries.forEach { aba ->
-            val selecionada = rotaAtual == aba.rota
+            val selecionada = abaAtual == aba
             NavigationBarItem(
                 selected = selecionada,
                 onClick = { nav.irParaAba(aba) },
