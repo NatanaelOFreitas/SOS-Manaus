@@ -26,7 +26,7 @@ export function NovaContaModal({
       titulo={gestor ? 'Cadastrar gestor público' : 'Cadastrar administrador'}
       subtitulo={
         gestor
-          ? 'O gestor entra no painel da prefeitura e trata as ocorrências (UC12–UC15).'
+          ? 'O gestor entra no painel da prefeitura para acompanhar e atualizar as ocorrências.'
           : 'O novo administrador terá os mesmos poderes que você: contas e remoção de ocorrências.'
       }
       icone={gestor ? 'maleta' : 'escudo'}

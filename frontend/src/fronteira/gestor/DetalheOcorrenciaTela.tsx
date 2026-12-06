@@ -150,8 +150,8 @@ export function DetalheOcorrenciaTela({ protocolo, aoVoltar }: { protocolo: stri
 
                 {ehStatusFinal(o.status) ? (
                   <Alerta tipo="info">
-                    <strong>{ROTULO_STATUS[o.status]}</strong> é um estado final do Diagrama de Estados: o status desta ocorrência não
-                    muda mais. Você ainda pode editar a observação interna.
+                    <strong>{ROTULO_STATUS[o.status]}</strong> indica que esta ocorrência foi finalizada. O status não pode mais ser
+                    alterado, mas você ainda pode editar a observação interna.
                   </Alerta>
                 ) : (
                   <div className="opcoes-status" role="radiogroup" aria-label="Novo status">
