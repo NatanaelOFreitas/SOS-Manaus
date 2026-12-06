@@ -63,9 +63,10 @@ class AutenticacaoApiGateway(private val api: SosManausApi) : AutenticacaoGatewa
         if (message is JsonArray) message.first().jsonPrimitive.content else message?.jsonPrimitive?.content
     }.getOrNull()
 
-    private fun UsuarioDto.paraEntidade() = Usuario(id, nome, email, Perfil.valueOf(perfil))
-
     private companion object {
         const val CANAL_APP_CIDADAO = "APP_CIDADAO"
     }
 }
+
+/** DTO do usuário → entidade E-USUÁRIO (usado por todos os gateways). */
+internal fun UsuarioDto.paraEntidade() = Usuario(id, nome, email, Perfil.valueOf(perfil), telefone)

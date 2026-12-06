@@ -3,7 +3,7 @@ import { EmailJaCadastradoErro } from '../entidade/erros';
 import { Perfil } from '../entidade/perfil';
 import { reconstituirUsuario } from '../entidade/reconstituir-usuario';
 import { Usuario } from '../entidade/usuario';
-import { NovoUsuario, UsuarioRepositorio } from '../entidade/usuario.repositorio';
+import { FiltroUsuarios, NovoUsuario, UsuarioRepositorio } from '../entidade/usuario.repositorio';
 
 /**
  * INFRAESTRUTURA: implementa o repositório de E-USUÁRIO com Prisma + PostgreSQL.
@@ -39,6 +39,29 @@ export class PrismaUsuarioRepositorio extends UsuarioRepositorio {
       select: { id: true },
     });
     return linha !== null;
+  }
+
+  /** E-USUÁRIO.buscarUsuario() (VCP03 / SD03): lista as contas ativas para o administrador. */
+  async listar(filtro: FiltroUsuarios): Promise<Usuario[]> {
+    const busca = filtro.busca?.trim();
+    const linhas = await this.prisma.usuario.findMany({
+      where: {
+        ativo: true,
+        ...(filtro.perfil ? { perfil: filtro.perfil } : {}),
+        ...(busca
+          ? {
+              OR: [
+                { nome: { contains: busca, mode: 'insensitive' } },
+                { email: { contains: busca, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: { criadoEm: 'desc' },
+      take: filtro.limite,
+      skip: filtro.deslocamento,
+    });
+    return linhas.map((linha) => this.paraEntidade(linha));
   }
 
   /** SD02/SD04/SD17 1.1.1.1.2.1 registrarConta*(): grava a conta nova. */

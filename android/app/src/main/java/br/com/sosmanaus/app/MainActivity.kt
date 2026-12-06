@@ -7,17 +7,17 @@ import androidx.activity.enableEdgeToEdge
 import br.com.sosmanaus.app.fronteira.ui.NavegacaoSosManaus
 import br.com.sosmanaus.app.fronteira.ui.tema.SosManausTheme
 
-/** Ponto de entrada do Android: só aplica o tema e entrega o controle de sessão à navegação. */
+/** Ponto de entrada do Android: só aplica o tema e entrega as dependências à navegação. */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val sessao = (application as SosManausApplication).container.sessaoControle
+        val container = (application as SosManausApplication).container
 
         setContent {
             SosManausTheme {
-                NavegacaoSosManaus(sessao)
+                NavegacaoSosManaus(container)
             }
         }
     }

@@ -6,8 +6,8 @@ import {
   UsuarioNaoEncontradoErro,
 } from '../entidade/erros';
 import { Canal, Perfil } from '../entidade/perfil';
-import { UsuarioPublico } from '../entidade/usuario';
-import { UsuarioRepositorio } from '../entidade/usuario.repositorio';
+import { UsuarioParaAdministracao, UsuarioPublico } from '../entidade/usuario';
+import { FiltroUsuarios, UsuarioRepositorio } from '../entidade/usuario.repositorio';
 import { CifradorSenha } from './portas/cifrador-senha';
 import { EmissorToken } from './portas/emissor-token';
 
@@ -100,6 +100,19 @@ export class UsuarioControle {
     const usuario = await this.usuarios.buscarPorId(idUsuario);
     if (!usuario?.podeManterSessao()) throw new SessaoInvalidaErro();
     return usuario.paraPublico();
+  }
+
+  /**
+   * SD03 / VCP03 – E-USUÁRIO.buscarUsuario(): antes do 1: deletarLoginSenha(login, senha),
+   * o administrador precisa encontrar a conta. Esta lista alimenta a tela "Usuários" do painel.
+   * Só o Administrador (ator do SD03) pode listar as contas.
+   */
+  async buscarUsuarios(idSolicitante: string, filtro: FiltroUsuarios): Promise<UsuarioParaAdministracao[]> {
+    const solicitante = await this.usuarios.buscarPorId(idSolicitante);
+    if (!solicitante) throw new SessaoInvalidaErro();
+    solicitante.garantirAdministrador();
+    const contas = await this.usuarios.listar(filtro); // buscarUsuario()
+    return contas.map((conta) => conta.paraAdministracao());
   }
 
   /**

@@ -53,7 +53,7 @@ export const especificacaoOpenApi = {
   servers: [{ url: '/', description: 'Esta API' }],
   tags: [
     { name: 'F-USUÁRIO', description: 'UC01 Login e UC03 Remover usuário' },
-    { name: 'F-ADMINISTRADOR', description: 'UC02 Cadastrar gestor e UC17 Cadastrar administrador' },
+    { name: 'F-ADMINISTRADOR', description: 'UC02 Cadastrar gestor e UC17 Cadastrar administrador (inclusive pela tela de cadastro do painel)' },
     { name: 'F-CIDADÃO', description: 'UC04 Cadastrar cidadão, UC07 Editar informações e UC06 Avaliar resolução' },
     { name: 'F-OCORRÊNCIA', description: 'UC05, UC08, UC09, UC12, UC13, UC14, UC15 e UC16' },
     { name: 'F-OCORRÊNCIA (notificações)', description: 'UC10 Receber notificação' },
@@ -73,7 +73,7 @@ export const especificacaoOpenApi = {
           200: resposta('1.1.2 acesso(): sessão aberta', ref('Sessao')),
           400: comum[400],
           401: erro('1.1.3 acessoNegado(): e-mail ou senha incorretos (`CREDENCIAIS_INVALIDAS`)'),
-          403: erro('1.1.3 acessoNegado(): canal não permitido para o perfil ou conta desativada'),
+          403: erro('1.1.3 acessoNegado(): canal não permitido para o perfil (ex.: cidadão no painel → "use o aplicativo") ou conta desativada'),
           429: comum[429],
         },
       },
@@ -85,6 +85,27 @@ export const especificacaoOpenApi = {
         description: 'Confere se o token ainda vale e devolve quem está logado.',
         security: autenticado,
         responses: { 200: resposta('Usuário logado', ref('UsuarioPublico')), 401: comum[401] },
+      },
+    },
+    '/usuarios': {
+      get: {
+        tags: ['F-USUÁRIO'],
+        summary: 'SD03 – Listar usuários (administrador)',
+        description:
+          'VCP03 E-USUÁRIO.buscarUsuario(): contas **ativas**, mais novas primeiro, para o administrador escolher quem remover. Contas removidas não aparecem.',
+        security: autenticado,
+        parameters: [
+          parametroConsulta('busca', 'Parte do nome ou do e-mail', { type: 'string', maxLength: 120 }),
+          parametroConsulta('perfil', 'Filtra pelo tipoUsuario', ref('Perfil')),
+          parametroConsulta('limite', 'Itens por página (1–100, padrão 50)', { type: 'integer', minimum: 1, maximum: 100 }),
+          parametroConsulta('pagina', 'Página (começa em 1)', { type: 'integer', minimum: 1 }),
+        ],
+        responses: {
+          200: resposta('Contas encontradas', { type: 'array', items: ref('UsuarioAdministracao') }),
+          400: comum[400],
+          401: comum[401],
+          403: erro('Apenas administrador (`APENAS_ADMINISTRADOR`)'),
+        },
       },
     },
     '/usuarios/{id}': {
@@ -139,6 +160,34 @@ export const especificacaoOpenApi = {
           401: comum[401],
           403: comum[403],
           409: erro('Login já cadastrado (`EMAIL_JA_CADASTRADO`)'),
+        },
+      },
+    },
+
+    '/auth/cadastro-painel': {
+      post: {
+        tags: ['F-ADMINISTRADOR'],
+        summary: 'SD17 – Cadastro pela tela do painel (público)',
+        description: [
+          'Tela de cadastro do painel web. A entidade decide pelo `perfil`:',
+          '- `CIDADAO` → 403 `CADASTRO_NAO_PERMITIDO_NO_CANAL` (cidadão se cadastra pelo app, SD04);',
+          '- `GESTOR` → 403 `CADASTRO_NAO_PERMITIDO_NO_CANAL` (gestor é cadastrado por um administrador, SD02);',
+          '- `ADMINISTRADOR` → precisa do `codigoAcesso` (variável `ADMIN_CODIGO_CADASTRO` da API); segue o SD17 e já devolve a sessão, como o login.',
+          'Limite de 5 tentativas por minuto.',
+        ].join('\n'),
+        requestBody: corpo(ref('AutoCadastroPainel'), {
+          nome: 'Carlos Admin',
+          email: 'carlos@manaus.am.gov.br',
+          senha: 'senhaForte1',
+          perfil: 'ADMINISTRADOR',
+          codigoAcesso: 'codigo-da-prefeitura',
+        }),
+        responses: {
+          201: resposta('1.1.1.1.2.2 cadastroRealizado() + acesso(): sessão aberta', ref('Sessao')),
+          400: comum[400],
+          403: erro('Perfil sem autocadastro no painel (`CADASTRO_NAO_PERMITIDO_NO_CANAL`) ou código inválido (`CODIGO_CADASTRO_INVALIDO`)'),
+          409: erro('1.1.1.1.1 bloqueiaContaRepetida() (`EMAIL_JA_CADASTRADO`)'),
+          429: comum[429],
         },
       },
     },
@@ -496,6 +545,21 @@ export const especificacaoOpenApi = {
           email: { type: 'string', format: 'email' },
           perfil: ref('Perfil'),
           telefone: { type: 'string', description: 'Só para cidadão, quando informado' },
+        },
+      },
+      UsuarioAdministracao: {
+        allOf: [ref('UsuarioPublico'), { type: 'object', properties: { criadoEm: { type: 'string', format: 'date-time' } } }],
+      },
+      AutoCadastroPainel: {
+        type: 'object',
+        required: ['perfil'],
+        additionalProperties: false,
+        properties: {
+          nome: { type: 'string', maxLength: 120 },
+          email: { type: 'string', format: 'email' },
+          senha: { type: 'string', minLength: 6 },
+          perfil: ref('Perfil'),
+          codigoAcesso: { type: 'string', description: 'Código de acesso da prefeitura (obrigatório para ADMINISTRADOR)' },
         },
       },
       Sessao: {

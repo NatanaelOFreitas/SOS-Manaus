@@ -28,6 +28,8 @@ async function iniciar() {
     notificacoes: new PrismaNotificacaoRepositorio(prisma),
     notificador: new LogNotificador(), // ADR-11: trocar por um notificador FCM
     diretorioFotos,
+    // SD17 pela tela de cadastro do painel: sem este código, só um administrador logado cria outro
+    codigoCadastroAdministrador: process.env.ADMIN_CODIGO_CADASTRO,
   });
   const porta = Number(process.env.PORT ?? 3000);
   app.listen(porta, '0.0.0.0', () => console.log(`API SOS Manaus rodando na porta ${porta}`));
