@@ -97,4 +97,26 @@ describe('C-USUÁRIO', () => {
       );
     });
   });
+
+  describe('SD03 / VCP03 – buscarUsuario(): lista do administrador', () => {
+    const filtro = { limite: 50, deslocamento: 0 };
+
+    it('lista só contas ativas, com filtro por perfil e por nome/e-mail', async () => {
+      repo.adicionar({ id: 'x1', email: 'removido@sosmanaus.com', senhaHash: 'h', ativo: false });
+      const todas = await controle.buscarUsuarios('a1', filtro);
+      expect(todas.map((u) => u.id).sort()).toEqual(['a1', 'c1', 'g1']);
+      expect((await controle.buscarUsuarios('a1', { ...filtro, perfil: Perfil.GESTOR })).map((u) => u.id)).toEqual(['g1']);
+      expect((await controle.buscarUsuarios('a1', { ...filtro, busca: 'ADMIN@' })).map((u) => u.id)).toEqual(['a1']);
+    });
+
+    it('só o administrador lista as contas', async () => {
+      await expect(controle.buscarUsuarios('g1', filtro)).rejects.toBeInstanceOf(ApenasAdministradorErro);
+    });
+  });
+
+  it('SD01 1.1.3: cidadão no painel recebe a mensagem para usar o app', async () => {
+    await expect(
+      controle.inserirDadosLogin({ email: 'maria@sosmanaus.com', senha: 'sos12345', canal: Canal.PAINEL_PREFEITURA }),
+    ).rejects.toThrow('aplicativo SOS Manaus');
+  });
 });

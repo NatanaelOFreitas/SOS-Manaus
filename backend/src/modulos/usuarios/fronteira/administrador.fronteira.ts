@@ -1,5 +1,7 @@
 import { Router } from 'express';
+import { limitarRequisicoes } from '../../../compartilhado/fronteira/limitar-requisicoes';
 import { AdministradorControle } from '../controle/administrador.controle';
+import { ehPerfil } from '../entidade/perfil';
 import { UsuarioControle } from '../controle/usuario.controle';
 import { exigirSessao, sessaoDe } from './sessao';
 import { lerCorpo, lerEmail, lerNome, lerSenha } from './validacao';
@@ -14,9 +16,11 @@ import { lerCorpo, lerEmail, lerNome, lerSenha } from './validacao';
  * |------------------------|-----------------------------------------------------------|
  * | POST /gestores         | SD02 1: inserirCadastroGestor(login, senha, tipoUsuario)  |
  * | POST /administradores  | SD17 1: inserirCadastroAdministrador(login, senha, tipoUsuario) |
+ * | POST /auth/cadastro-painel | SD17 1: inserirCadastroAdministrador(...) pela tela de cadastro do painel (público) |
  *
- * O tipoUsuario não vem no corpo: ele é definido pela rota (e pelo controle),
- * para ninguém conseguir escolher o próprio perfil.
+ * Em /gestores e /administradores o tipoUsuario não vem no corpo: ele é definido
+ * pela rota (e pelo controle). Em /auth/cadastro-painel o perfil vem no corpo só
+ * para a entidade recusar cidadão e gestor com a mensagem certa.
  */
 export function fronteiraAdministrador(controle: AdministradorControle, usuarioControle: UsuarioControle): Router {
   const rotas = Router();
@@ -59,6 +63,40 @@ export function fronteiraAdministrador(controle: AdministradorControle, usuarioC
     }
     const usuario = await controle.processaCadastroAdministrador({ ...cadastro, idSolicitante: sessaoDe(res).idUsuario });
     res.status(201).json({ message: 'Cadastro realizado com sucesso.', usuario });
+  });
+
+  /**
+   * Tela de cadastro do painel web (pública).
+   * SD17 – 1: inserirCadastroAdministrador(login, senha, tipoUsuario) sem administrador logado,
+   * com o código de acesso da prefeitura. Corpo: { nome, email, senha, perfil, codigoAcesso }.
+   * 201 = cadastroRealizado + acesso() (devolve o token, como o login);
+   * 403 CADASTRO_NAO_PERMITIDO_NO_CANAL = cidadão (vai para o app) ou gestor (cadastrado no SD02);
+   * 403 CODIGO_CADASTRO_INVALIDO; 409 = 1.1.1.1.1 bloqueiaContaRepetida().
+   */
+  rotas.post('/auth/cadastro-painel', limitarRequisicoes(5), async (req, res) => {
+    const dados = lerCorpo(req.body, ['nome', 'email', 'senha', 'perfil', 'codigoAcesso']);
+    if (!dados || !ehPerfil(dados.perfil)) {
+      res.status(400).json({ statusCode: 400, message: 'Escolha o tipo de conta: CIDADAO, GESTOR ou ADMINISTRADOR.' });
+      return;
+    }
+    const perfil = dados.perfil;
+    const nome = lerNome(dados.nome);
+    const email = lerEmail(dados.email);
+    const senha = lerSenha(dados.senha);
+    const codigoAcesso = typeof dados.codigoAcesso === 'string' ? dados.codigoAcesso : undefined;
+    // Cidadão e gestor são recusados pela entidade antes de olhar os outros campos.
+    if (perfil === 'ADMINISTRADOR' && !(nome && email && senha)) {
+      res.status(400).json({ statusCode: 400, message: 'Informe nome, e-mail e senha (mínimo 6 caracteres) válidos.' });
+      return;
+    }
+    const sessao = await controle.processaAutoCadastroPainel({
+      nome: nome ?? '',
+      email: email ?? '',
+      senha: senha ?? '',
+      perfil,
+      codigoAcesso,
+    });
+    res.status(201).json(sessao);
   });
 
   return rotas;

@@ -44,6 +44,9 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?Defina ADMIN_EMAIL no arquivo .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Defina ADMIN_PASSWORD no arquivo .env}
+      # Código de acesso da prefeitura pedido na tela de cadastro do painel (UC17 / SD17).
+      # Vazio = ninguém se cadastra sozinho como administrador; só um administrador logado cria outro.
+      ADMIN_CODIGO_CADASTRO: ${ADMIN_CODIGO_CADASTRO:-}
       PORT: 3000
       # Fotos das ocorrências (atributo `foto` de E-OCORRÊNCIA, SD08), servidas em /fotos
       FOTOS_DIR: /app/uploads/fotos
@@ -67,6 +70,8 @@ services:
       context: ./frontend
       args:
         VITE_API_URL: ${PAINEL_API_URL:-http://localhost:3000}
+        # Link "Baixar o aplicativo" mostrado ao cidadão que tenta entrar no painel
+        VITE_APP_URL: ${PAINEL_APP_URL:-http://localhost:8081}
     container_name: sos-manaus-front
     restart: unless-stopped
     ports:

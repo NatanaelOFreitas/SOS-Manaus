@@ -1,7 +1,7 @@
 import { Perfil } from '../entidade/perfil';
 import { reconstituirUsuario } from '../entidade/reconstituir-usuario';
 import { DadosUsuario, Usuario } from '../entidade/usuario';
-import { NovoUsuario, UsuarioRepositorio } from '../entidade/usuario.repositorio';
+import { FiltroUsuarios, NovoUsuario, UsuarioRepositorio } from '../entidade/usuario.repositorio';
 
 /**
  * Repositório de E-USUÁRIO em memória, usado nos testes.
@@ -43,6 +43,17 @@ export class UsuarioRepositorioEmMemoria extends UsuarioRepositorio {
 
   async existeLogin(email: string): Promise<boolean> {
     return [...this.linhas.values()].some((u) => u.email === email.toLowerCase());
+  }
+
+  async listar(filtro: FiltroUsuarios): Promise<Usuario[]> {
+    const busca = filtro.busca?.trim().toLowerCase();
+    return [...this.linhas.values()]
+      .filter((u) => u.ativo)
+      .filter((u) => !filtro.perfil || u.perfil === filtro.perfil)
+      .filter((u) => !busca || u.nome.toLowerCase().includes(busca) || u.email.includes(busca))
+      .sort((a, b) => b.criadoEm.getTime() - a.criadoEm.getTime())
+      .slice(filtro.deslocamento, filtro.deslocamento + filtro.limite)
+      .map((u) => reconstituirUsuario({ ...u }));
   }
 
   async criar(dados: NovoUsuario): Promise<Usuario> {

@@ -6,6 +6,9 @@ RUN npm install
 COPY . .
 ARG VITE_API_URL=http://localhost:3000
 ENV VITE_API_URL=${VITE_API_URL}
+# Página de download do app do cidadão (container `mobile`), usada quando um cidadão tenta entrar no painel
+ARG VITE_APP_URL=http://localhost:8081
+ENV VITE_APP_URL=${VITE_APP_URL}
 RUN npm run build
 
 FROM nginx:1.27-alpine

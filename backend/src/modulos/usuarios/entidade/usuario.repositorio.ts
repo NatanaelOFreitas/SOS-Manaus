@@ -10,6 +10,15 @@ export interface NovoUsuario {
   telefone?: string | null;
 }
 
+/** Filtros da lista de usuários do administrador (SD03, buscarUsuario()). */
+export interface FiltroUsuarios {
+  /** Parte do nome ou do e-mail. */
+  busca?: string;
+  perfil?: Perfil;
+  limite: number;
+  deslocamento: number;
+}
+
 /**
  * Contrato de persistência de E-USUÁRIO.
  *
@@ -29,6 +38,12 @@ export abstract class UsuarioRepositorio {
    * Em vez de carregar todos os logins, pergunta direto se o login já existe.
    */
   abstract existeLogin(email: string): Promise<boolean>;
+
+  /**
+   * E-USUÁRIO.buscarUsuario() (VCP03): contas ATIVAS para o administrador escolher
+   * quem remover no SD03. Contas removidas (desativadas) não aparecem. Mais novas primeiro.
+   */
+  abstract listar(filtro: FiltroUsuarios): Promise<Usuario[]>;
 
   /** SD02/SD04/SD17, mensagem 1.1.1.1.2.1: grava a conta montada por registrarConta*(). */
   abstract criar(dados: NovoUsuario): Promise<Usuario>;

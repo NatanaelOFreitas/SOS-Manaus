@@ -1,11 +1,12 @@
 import {
   ApenasAdministradorErro,
   AutoRemocaoErro,
+  CadastroNaoPermitidoNoCanalErro,
   CanalNaoPermitidoErro,
   EmailJaCadastradoErro,
   UsuarioInativoErro,
 } from './erros';
-import { Canal, Perfil, PERFIS_PERMITIDOS_POR_CANAL } from './perfil';
+import { Canal, Perfil, PERFIS_COM_AUTOCADASTRO_POR_CANAL, PERFIS_PERMITIDOS_POR_CANAL } from './perfil';
 
 /**
  * Atributos de E-USUÁRIO (Diagrama de Classes de Entidades):
@@ -30,6 +31,11 @@ export interface UsuarioPublico {
   email: string;
   perfil: Perfil;
   telefone?: string;
+}
+
+/** Visão da conta na lista de usuários do administrador (UC03, E-USUÁRIO.buscarUsuario()). */
+export interface UsuarioParaAdministracao extends UsuarioPublico {
+  criadoEm: Date;
 }
 
 /**
@@ -81,6 +87,17 @@ export abstract class Usuario {
   }
 
   /**
+   * Tela de cadastro de cada canal: só os perfis de PERFIS_COM_AUTOCADASTRO_POR_CANAL
+   * podem criar a própria conta. No painel, o cidadão é mandado para o app e o gestor
+   * espera o administrador cadastrá-lo (SD02).
+   */
+  static garantirAutoCadastroNoCanal(perfil: Perfil, canal: Canal): void {
+    if (!PERFIS_COM_AUTOCADASTRO_POR_CANAL[canal].includes(perfil)) {
+      throw new CadastroNaoPermitidoNoCanalErro(perfil);
+    }
+  }
+
+  /**
    * SD01 1.1.2 / 1.1.3: [if input(login,senha) IN RV-login] acesso()
    * senão acessoNegado(). Além da senha (conferida pelo controle), a conta
    * precisa estar ativa e o tipoUsuario precisa ser aceito no canal usado.
@@ -88,7 +105,7 @@ export abstract class Usuario {
   garantirAcessoAo(canal: Canal): void {
     if (!this.dados.ativo) throw new UsuarioInativoErro();
     if (!PERFIS_PERMITIDOS_POR_CANAL[canal].includes(this.dados.perfil)) {
-      throw new CanalNaoPermitidoErro(canal);
+      throw new CanalNaoPermitidoErro(canal, this.dados.perfil);
     }
   }
 
@@ -127,6 +144,12 @@ export abstract class Usuario {
   paraPublico(): UsuarioPublico {
     const { id, nome, email, perfil } = this.dados;
     return { id, nome, email, perfil };
+  }
+
+  /** SD03 (VCP03 buscarUsuario()): como a conta aparece na lista de usuários do administrador. */
+  paraAdministracao(): UsuarioParaAdministracao {
+    const { telefone, criadoEm } = this.dados;
+    return { ...this.paraPublico(), ...(telefone ? { telefone } : {}), criadoEm };
   }
 
   /** Cópia dos dados para o repositório gravar (infraestrutura). */

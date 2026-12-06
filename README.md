@@ -2,7 +2,7 @@
 
 Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e localização, e para gestores públicos acompanharem e resolverem essas ocorrências.
 
-**Etapa atual:** a API cobre os 17 casos de uso dos diagramas em `docs/Diagramas`: usuários (UC01, UC02, UC03, UC04, UC07, UC17), ocorrências (UC05, UC08, UC09, UC12, UC13, UC14, UC15, UC16), avaliação (UC06), notificações (UC10) e mapa (UC11). O backend usa Express, Prisma e PostgreSQL/PostGIS, organizado em Fronteira → Controle → Entidade (F-USUÁRIO, F-ADMINISTRADOR, F-CIDADÃO, F-OCORRÊNCIA, F-MAPA e seus controles). A rastreabilidade diagrama → código está na seção 4.2 do `docs/ARQUITETURA.md`.
+**Etapa atual:** projeto completo. O app Android cobre todos os casos de uso do Cidadão, e o painel web cobre os do Gestor Público e do Administrador, com login e cadastro que recusam o cidadão. A API cobre os 17 casos de uso dos diagramas em `docs/Diagramas`: usuários (UC01, UC02, UC03, UC04, UC07, UC17), ocorrências (UC05, UC08, UC09, UC12, UC13, UC14, UC15, UC16), avaliação (UC06), notificações (UC10) e mapa (UC11). O backend usa Express, Prisma e PostgreSQL/PostGIS, organizado em Fronteira → Controle → Entidade (F-USUÁRIO, F-ADMINISTRADOR, F-CIDADÃO, F-OCORRÊNCIA, F-MAPA e seus controles). A rastreabilidade diagrama → código está na seção 4.2 do `docs/ARQUITETURA.md`.
 
 | Documento | Conteúdo |
 |---|---|
@@ -15,7 +15,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 | Camada | Container | Tecnologia |
 |---|---|---|
 | Mobile (cidadão) | `mobile` | Kotlin + Jetpack Compose, testes JUnit |
-| Front (prefeitura) | `front` | React + Vite (TypeScript), por enquanto só esqueleto |
+| Front (prefeitura) | `front` | React + Vite (TypeScript): login, cadastro, painel do gestor e painel do administrador |
 | API | `api` | Node.js + Express + JWT, Prisma ORM, documentação **Swagger (OpenAPI 3)**, testes Jest + Supertest |
 | Banco | `db` | PostgreSQL + PostGIS |
 
@@ -24,7 +24,7 @@ Plataforma para cidadãos de Manaus registrarem problemas urbanos com foto e loc
 Pré-requisito: Docker Desktop.
 
 ```powershell
-copy .env.example .env      # depois configure JWT_SECRET, ADMIN_PASSWORD e, se usar celular físico, SOS_API_URL
+copy .env.example .env      # depois configure JWT_SECRET, ADMIN_PASSWORD, ADMIN_CODIGO_CADASTRO e, se usar celular físico, SOS_API_URL
 docker compose up -d --build
 docker compose ps           # os 4 serviços devem ficar "healthy"/"running"
 ```
@@ -58,6 +58,8 @@ npm run start:dev
 npm test                    # testes de entidade, controle e fronteira (Supertest)
 ```
 
+**Painel web:** com a API rodando, `cd frontend`, `npm install` e `npm run dev` (abre em http://localhost:5173). O endereço da API vem de `VITE_API_URL` (padrão `http://localhost:3000`).
+
 **App Android:** abra a pasta `android/` no Android Studio, ajuste `SOS_API_URL` em `android/gradle.properties` se precisar e clique em **Run ▶**. Para os testes, clique com o botão direito em `app/src/test` → **Run Tests**.
 
 ## Usuários de teste (seed)
@@ -67,7 +69,28 @@ npm test                    # testes de entidade, controle e fronteira (Supertes
 | Cidadão | cidadao@sosmanaus.com | sos12345 | ✅ entra | ❌ 403 |
 | Gestor | gestor@sosmanaus.com | sos12345 | ❌ 403 | ✅ entra |
 
-O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores (SD02), cadastrar outros administradores (SD17) e remover usuários (SD03).
+O seed também cria o administrador inicial com `ADMIN_EMAIL` e `ADMIN_PASSWORD` do `.env`; a senha deve ter ao menos 12 caracteres. Esse perfil entra no painel e é o único que pode cadastrar gestores (SD02), cadastrar outros administradores (SD17), remover usuários (SD03) e remover ocorrências (SD16).
+
+## Painel web (http://localhost:5173)
+
+| Quem | Login | Cadastro |
+|---|---|---|
+| Cidadão | Recusado: aparece "Cidadão, use o aplicativo", com o link para baixar o APK | Ao escolher "Sou cidadão", a tela manda para o app (o cadastro do cidadão é o UC04, no app) |
+| Gestor público | Entra no painel do gestor | Não se cadastra sozinho: a conta é criada por um administrador (UC02) |
+| Administrador | Entra no painel do administrador | Cria a conta com o **código de acesso da prefeitura** (`ADMIN_CODIGO_CADASTRO` do `.env`) e entra direto no painel |
+
+Painel do gestor (as 3 telas do "Painel do servidor" do protótipo):
+
+- **Painel principal (UC15):** totais (total, recebidas, em análise, em atendimento, resolvidas e recusadas), mapa de Manaus com as ocorrências na cor do status, ocorrências recentes e totais por categoria.
+- **Ocorrências (UC12 e UC14):** tabela com protocolo, categoria, bairro, data e status, filtros por categoria, status e bairro, e busca pelo protocolo.
+- **Detalhes (UC13):** foto, descrição, endereço, mapa, linha do tempo e avaliação do cidadão. O gestor escolhe só as mudanças permitidas pelo Diagrama de Estados (Analisar queixa; Informações válidas: atender; Informações inválidas: recusar; Concluir) e escreve a observação interna. Quem acompanha a ocorrência no app recebe a notificação.
+
+Painel do administrador:
+
+- **Usuários:** lista com busca e filtro por perfil, **Novo gestor** (UC02), **Novo administrador** (UC17) e **Remover** com confirmação (UC03; a conta é desativada).
+- **Ocorrências:** filtros por categoria e status, busca pelo protocolo e **Remover** com confirmação (UC16; remoção lógica).
+
+> Sem `ADMIN_CODIGO_CADASTRO` no `.env`, o autocadastro de administrador fica desligado e a tela avisa isso. Os administradores continuam podendo cadastrar outros pelo painel.
 
 ## API
 
@@ -102,6 +125,8 @@ Como foi feito:
 |---|---|---|---|
 | POST | `/auth/login` | `{ "email", "senha", "canal": "APP_CIDADAO" \| "PAINEL_PREFEITURA" }` | **SD01** · 200 token + usuário · 400 formato · 401 credenciais · 403 canal/conta inativa · 429 tentativas |
 | GET | `/auth/me` | `Authorization: Bearer <token>` | **SD01** (sessão) · 200 usuário · 401 sessão inválida |
+| GET | `/usuarios?busca&perfil&limite&pagina` | Token de **administrador** | **SD03** (buscarUsuario) · 200 contas ativas · 400 filtro · 403 não é administrador |
+| POST | `/auth/cadastro-painel` | `{ "nome", "email", "senha", "perfil", "codigoAcesso" }` (público) | **SD17** pela tela do painel · 201 token + usuário · 403 cidadão/gestor ou código inválido · 409 login já cadastrado · 429 tentativas |
 | DELETE | `/usuarios/:id?confirmacao=true` | Token de **administrador** | **SD03** · 200 removido (conta desativada) · 428 falta confirmar · 403 não é administrador · 404 não encontrado · 409 a própria conta |
 | POST | `/gestores` | `{ "nome", "email", "senha" }` + token de **administrador** | **SD02** · 201 cadastro realizado · 400 formato · 401 sem sessão · 403 não é administrador · 409 login já cadastrado |
 | POST | `/administradores` | `{ "nome", "email", "senha" }` + token de **administrador** | **SD17** · mesmas respostas do `/gestores` |
